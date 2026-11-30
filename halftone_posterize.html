@@ -1,0 +1,484 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Halftone Posterize</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: system-ui, -apple-system, sans-serif;
+    background: #0f1117;
+    color: #e2e4ea;
+    min-height: 100vh;
+  }
+
+  .container { max-width: 1400px; margin: 0 auto; padding: 1.25rem; }
+  h1 { font-size: 1.4rem; margin-bottom: 1rem; letter-spacing: -0.02em; color: #f0f0f5; }
+
+  /* ── Dark theme controls bar ─────────────────────── */
+  .controls-bar {
+    display: flex; flex-direction: column; gap: 0.75rem;
+    background: #1a1d27;
+    border: 1px solid #2a2d3a;
+    border-radius: 10px;
+    padding: 1.25rem;
+    margin-bottom: 1.25rem;
+  }
+  .control-row { display: flex; flex-wrap: wrap; gap: 1rem; align-items: flex-end; }
+  .control-row:first-child { padding-bottom: 0.75rem; border-bottom: 1px solid #2a2d3a; }
+  .control-group { flex: 1 1 180px; min-width: 160px; display: flex; flex-direction: column; justify-content: flex-end; gap: 0.4rem; }
+  .control-group label {
+    display: flex; justify-content: space-between; align-items: center;
+    font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.06em;
+    color: #8b8fa3;
+  }
+  .control-group label .val { color: #c7cbe0; font-size: 0.85rem; font-weight: 600; text-transform: none; letter-spacing: 0; }
+
+  /* ── Bigger slider handles ──────────────────────── */
+  input[type="range"] {
+    -webkit-appearance: none; appearance: none;
+    width: 100%; height: 48px; box-sizing: border-box;
+    background: transparent; outline: none;
+    cursor: pointer;
+  }
+  input[type="range"]::-webkit-slider-runnable-track {
+    height: 10px; background: #2a2d3a; border-radius: 5px;
+  }
+  input[type="range"]::-moz-range-track {
+    height: 10px; background: #2a2d3a; border-radius: 5px;
+  }
+  input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none; appearance: none;
+    width: 34px; height: 34px; margin-top: -12px;
+    background: #e05b3a;
+    border: 3px solid #fff;
+    border-radius: 50%;
+    cursor: grab;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.5);
+    transition: transform 0.1s, box-shadow 0.1s;
+  }
+  input[type="range"]::-webkit-slider-thumb:active {
+    cursor: grabbing;
+    transform: scale(1.15);
+    box-shadow: 0 0 16px rgba(224,91,58,0.7);
+  }
+  input[type="range"]::-moz-range-thumb {
+    width: 34px; height: 34px;
+    background: #e05b3a;
+    border: 3px solid #fff;
+    border-radius: 50%;
+    cursor: grab;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.5);
+    transition: transform 0.1s, box-shadow 0.1s;
+  }
+  input[type="range"]::-moz-range-thumb:active {
+    cursor: grabbing;
+    transform: scale(1.15);
+    box-shadow: 0 0 16px rgba(224,91,58,0.7);
+  }
+  input[type="range"]:focus { outline: 2px solid #e05b3a; outline-offset: 4px; }
+
+  /* ── Swap button ───────────────────────────────── */
+  .colors-row { display: flex; align-items: flex-end; gap: 0.5rem; flex: 1 1 400px; min-width: 320px; }
+  .colors-row .control-group { flex: 1; min-width: 0; }
+  .swap-btn {
+    width: 48px; height: 48px; border-radius: 50%;
+    background: #232634; border: 1px solid #2a2d3a;
+    color: #c7cbe0; font-size: 1.2rem; cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+    flex-shrink: 0; margin-bottom: 0;
+    transition: all 0.15s;
+  }
+  .swap-btn:hover { background: #e05b3a; color: #fff; border-color: #e05b3a; box-shadow: 0 0 12px rgba(224,91,58,0.4); }
+  .swap-btn:active { transform: rotate(180deg); }
+
+  .toggle {
+    display: flex; align-items: center; gap: 0.55rem;
+    height: 48px; box-sizing: border-box;
+    padding: 0 0.6rem 0 0.35rem;
+    background: #232634; border: 1px solid #2a2d3a; border-radius: 8px;
+    cursor: pointer; user-select: none; white-space: nowrap;
+  }
+  .toggle input { position: absolute; opacity: 0; width: 0; height: 0; }
+  .slider-toggle {
+    position: relative; flex-shrink: 0;
+    width: 40px; height: 22px;
+    background: #3a3f52; border-radius: 11px;
+    transition: background 0.2s;
+  }
+  .slider-toggle::after {
+    content: ''; position: absolute; top: 3px; left: 3px;
+    width: 16px; height: 16px;
+    border-radius: 50%;
+    background: #8b8fa3;
+    transition: transform 0.2s, background 0.2s;
+  }
+  .toggle input:checked + .slider-toggle { background: #e05b3a; }
+  .toggle input:checked + .slider-toggle::after { transform: translateX(18px); background: #fff; }
+  .toggle-text { font-size: 0.85rem; color: #e2e4ea; }
+
+  /* ── Color pickers ──────────────────────────────── */
+  .color-row { display: flex; align-items: center; gap: 0.5rem; background: #232634; border: 1px solid #2a2d3a; border-radius: 8px; padding: 0.15rem 0.4rem; height: 48px; box-sizing: border-box; }
+  .color-row input[type="color"] {
+    width: 62px; height: 40px; border: none; padding: 0; cursor: pointer; background: transparent; border-radius: 8px; flex-shrink: 0;
+  }
+  .color-row input[type="text"] {
+    flex: 1; font-family: 'Courier New', monospace; font-size: 0.85rem;
+    padding: 0.35rem 0.5rem;
+    border: none; background: transparent; color: #e2e4ea; outline: none;
+  }
+
+  /* ── Side-by-side preview panels ────────────────── */
+  .previews { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+  @media (max-width: 800px) { .previews { grid-template-columns: 1fr; } }
+  .preview-box {
+    background: #1a1d27;
+    border: 1px solid #2a2d3a;
+    border-radius: 10px;
+    overflow: hidden;
+    display: flex; flex-direction: column;
+  }
+  .preview-box > h3 {
+    font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.08em;
+    color: #8b8fa3; padding: 0.6rem 1rem 0.4rem;
+    border-bottom: 1px solid #2a2d3a;
+    background: #14161f;
+    display: flex; justify-content: space-between; align-items: center; gap: 0.75rem;
+  }
+  .h3-meta { font-family: 'Courier New', monospace; text-transform: none; letter-spacing: 0; color: #8b8fa3; font-size: 0.75rem; text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+
+  .controls-bar .download-buttons { margin-left: auto; flex-shrink: 0; align-self: flex-end; display: flex; gap: 0.5rem; }
+  .preview-box .content { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 1rem; min-height: 200px; }
+  .upload-zone {
+    width: 100%; height: 100%; min-height: 200px;
+    border: 2px dashed #2a2d3a; border-radius: 8px;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    cursor: pointer; transition: border-color 0.2s; text-align: center; padding: 1rem;
+  }
+  .upload-zone:hover { border-color: #e05b3a; }
+  .upload-zone p { color: #8b8fa3; margin-top: 0.5rem; font-size: 0.85rem; }
+  .upload-zone img { max-width: 100%; max-height: 280px; border-radius: 6px; }
+  #outputCanvas { max-width: 100%; max-height: 350px; border-radius: 6px; }
+
+  /* ── Buttons & status ───────────────────────────── */
+  .bottom-bar {
+    display: flex; gap: 0.75rem; align-items: center; margin-top: 1rem;
+  }
+  .status { font-size: 0.8rem; color: #8b8fa3; min-height: 1.2em; flex: 1; text-align: center; }
+  .btn {
+    padding: 0 1.25rem; height: 48px; min-height: 48px; box-sizing: border-box; border: none; border-radius: 8px;
+    background: #e05b3a; color: #fff;
+    font-size: 0.9rem; font-weight: 600; cursor: pointer;
+    display: inline-flex; align-items: center; justify-content: center; gap: 0.4rem;
+    transition: all 0.15s; letter-spacing: 0.02em;
+  }
+  .btn:hover { background: #f06b41; box-shadow: 0 0 12px rgba(224,91,58,0.4); }
+  .btn:disabled { opacity: 0.35; cursor: not-allowed; box-shadow: none; }
+  .btn.ghost { background: #2a2d3a; color: #c7cbe0; }
+  .btn.ghost:hover { background: #323647; box-shadow: none; }
+
+  /* ── Upload icon ────────────────────────────────── */
+  .upload-zone svg { color: #8b8fa3; margin-bottom: 0.5rem; }
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>🎨 Halftone Posterize</h1>
+
+  <div class="controls-bar">
+    <div class="control-row">
+      <div class="control-group">
+        <label>Column Count <span class="val" id="colsValue">240</span></label>
+        <input type="range" id="colsSlider" min="20" max="600" value="240" step="1">
+      </div>
+
+      <div class="control-group">
+        <label>Resolution Multiplier <span class="val" id="scaleValue">1.0×</span></label>
+        <input type="range" id="scaleSlider" min="0.5" max="2" value="1" step="0.1">
+      </div>
+
+      <div class="control-group">
+        <label>Lightness threshold <span class="val" id="thresholdValue">128</span></label>
+        <input type="range" id="thresholdSlider" min="1" max="254" value="128" step="1">
+      </div>
+
+      <div class="control-group">
+        <label>Mode</label>
+        <label class="toggle" title="Inverted: dots grow based on darkness instead of lightness">
+          <input type="checkbox" id="invertToggle" checked>
+          <span class="slider-toggle"></span>
+          <span class="toggle-text">Inverted</span>
+        </label>
+      </div>
+    </div>
+
+    <div class="control-row">
+      <div class="colors-row">
+      <div class="control-group">
+        <label>Foreground</label>
+        <div class="color-row">
+          <input type="color" id="fgColor" value="#000000">
+          <input type="text" id="fgColorText" value="#000000" maxlength="7" spellcheck="false">
+        </div>
+      </div>
+
+      <button class="swap-btn" id="swapBtn" title="Swap foreground & background" aria-label="Swap foreground and background colors">🔄</button>
+
+      <div class="control-group">
+        <label>Background</label>
+        <div class="color-row">
+          <input type="color" id="bgColor" value="#ffffff">
+          <input type="text" id="bgColorText" value="#ffffff" maxlength="7" spellcheck="false">
+        </div>
+      </div>
+    </div>
+
+    <div class="download-buttons">
+      <button class="btn" id="downloadPngBtn" disabled>⬇ PNG</button>
+      <button class="btn ghost" id="downloadSvgBtn" disabled>⬇ SVG</button>
+    </div>
+    </div>
+  </div>
+
+  <div class="previews">
+    <div class="preview-box">
+      <h3>Input <span class="h3-meta" id="inputMeta">—</span></h3>
+      <div class="content">
+        <div class="upload-zone" id="dropZone">
+          <svg width="52" height="52" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+          <p>Drop image here or click to upload</p>
+        </div>
+        <input type="file" id="fileInput" accept="image/*" hidden>
+      </div>
+    </div>
+    <div class="preview-box">
+      <h3>Output <span class="h3-meta" id="outputMeta">—</span></h3>
+      <div class="content" id="outputContent">
+        <canvas id="outputCanvas"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <div class="bottom-bar">
+    <div class="status" id="status"></div>
+  </div>
+</div>
+
+<script>
+(function() {
+  const dropZone = document.getElementById('dropZone');
+  const fileInput = document.getElementById('fileInput');
+  const outputCanvas = document.getElementById('outputCanvas');
+  const colsSlider = document.getElementById('colsSlider');
+  const scaleSlider = document.getElementById('scaleSlider');
+  const colsValue = document.getElementById('colsValue');
+  const scaleValue = document.getElementById('scaleValue');
+  const fgColor = document.getElementById('fgColor');
+  const bgColor = document.getElementById('bgColor');
+  const fgColorText = document.getElementById('fgColorText');
+  const bgColorText = document.getElementById('bgColorText');
+  const status = document.getElementById('status');
+  const downloadPngBtn = document.getElementById('downloadPngBtn');
+  const downloadSvgBtn = document.getElementById('downloadSvgBtn');
+  const swapBtn = document.getElementById('swapBtn');
+  const thresholdSlider = document.getElementById('thresholdSlider');
+  const thresholdValue = document.getElementById('thresholdValue');
+  const invertToggle = document.getElementById('invertToggle');
+  const inputMeta = document.getElementById('inputMeta');
+  const outputMeta = document.getElementById('outputMeta');
+
+  let sourceImage = null; // {width, height, pixelData, filename}
+
+  function outputFilename(ext = 'png') {
+    if (!sourceImage) return '—';
+    const stem = sourceImage.filename.replace(/\.[^.]*$/, '');
+    return `posterized_${stem}_${colsSlider.value}.${ext}`;
+  }
+
+  // ── File upload ─────────────────────────────────────
+  dropZone.addEventListener('click', () => fileInput.click());
+  dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.style.borderColor = '#e05b3a'; });
+  dropZone.addEventListener('dragleave', () => { dropZone.style.borderColor = ''; });
+  dropZone.addEventListener('drop', e => { e.preventDefault(); dropZone.style.borderColor = ''; handleFile(e.dataTransfer.files[0]); });
+  fileInput.addEventListener('change', () => { if (fileInput.files[0]) handleFile(fileInput.files[0]); });
+
+  function handleFile(file) {
+    if (!file || !file.type.startsWith('image/')) return;
+    const reader = new FileReader();
+    reader.onload = e => {
+      const img = new Image();
+      img.onload = () => {
+        sourceImage = { width: img.width, height: img.height, filename: file.name };
+        // Draw to hidden canvas for pixel extraction
+        const tmp = document.createElement('canvas');
+        tmp.width = img.width;
+        tmp.height = img.height;
+        tmp.getContext('2d').drawImage(img, 0, 0);
+        sourceImage.pixelData = new Uint8ClampedArray(tmp.getContext('2d').getImageData(0, 0, img.width, img.height).data);
+        dropZone.innerHTML = `<img src="${e.target.result}">`;
+        inputMeta.textContent = `${img.width}px × ${img.height}px · ${file.name}`;
+        outputMeta.textContent = '—';
+        process();
+      };
+      img.src = e.target.result;
+    };
+    reader.readAsDataURL(file);
+  }
+
+  // ── Controls sync ──────────────────────────────────
+  colsSlider.addEventListener('input', () => { colsValue.textContent = colsSlider.value; scheduleProcess(); });
+  scaleSlider.addEventListener('input', () => { scaleValue.textContent = parseFloat(scaleSlider.value).toFixed(1) + '×'; scheduleProcess(); });
+  thresholdSlider.addEventListener('input', () => { thresholdValue.textContent = thresholdSlider.value; scheduleProcess(); });
+  invertToggle.addEventListener('change', () => scheduleProcess());
+  fgColor.addEventListener('input', syncFg);
+  bgColor.addEventListener('input', syncBg);
+  fgColorText.addEventListener('input', () => { if (/^#?([0-9A-Fa-f]{6})$/.test(fgColorText.value)) { fgColor.value = fgColorText.value; scheduleProcess(); } });
+  bgColorText.addEventListener('input', () => { if (/^#?([0-9A-Fa-f]{6})$/.test(bgColorText.value)) { bgColor.value = bgColorText.value; scheduleProcess(); } });
+
+  function syncFg() { fgColorText.value = fgColor.value; scheduleProcess(); }
+  function syncBg() { bgColorText.value = bgColor.value; scheduleProcess(); }
+
+  // ── Swap FG/BG colors ───────────────────────────────
+  swapBtn.addEventListener('click', () => {
+    const fg = fgColor.value, bg = bgColor.value;
+    fgColor.value = bg; bgColor.value = fg;
+    fgColorText.value = bg; bgColorText.value = fg;
+    scheduleProcess();
+  });
+
+  // ── Process & download ─────────────────────────────
+  downloadPngBtn.addEventListener('click', () => downloadPng());
+  downloadSvgBtn.addEventListener('click', () => downloadSvg());
+
+  let processTimer = null;
+  function scheduleProcess() {
+    if (!sourceImage) return;
+    status.textContent = 'Processing…';
+    clearTimeout(processTimer);
+    processTimer = setTimeout(() => process(), 1000);
+  }
+
+  // ── Halftone algorithm ──────────────────────────────
+  function collectDots() {
+    if (!sourceImage) return null;
+    const cols = parseInt(colsSlider.value);
+    const scale = parseFloat(scaleSlider.value);
+    const imgW = Math.round(sourceImage.width * scale);
+    const imgH = Math.round(sourceImage.height * scale);
+
+    // Scale original image data up or down
+    const origCanvas = document.createElement('canvas');
+    origCanvas.width = sourceImage.width;
+    origCanvas.height = sourceImage.height;
+    const origCtx = origCanvas.getContext('2d');
+    origCtx.putImageData(new ImageData(sourceImage.pixelData, sourceImage.width, sourceImage.height), 0, 0);
+
+    const scaledCanvas = document.createElement('canvas');
+    scaledCanvas.width = imgW;
+    scaledCanvas.height = imgH;
+    const scaledCtx = scaledCanvas.getContext('2d');
+    scaledCtx.drawImage(origCanvas, 0, 0, imgW, imgH);
+
+    const srcData = scaledCtx.getImageData(0, 0, imgW, imgH).data;
+
+    const gray = new Uint8Array(imgW * imgH);
+    for (let i = 0; i < imgW * imgH; i++) {
+      const r = srcData[i * 4], g = srcData[i * 4 + 1], b = srcData[i * 4 + 2];
+      gray[i] = Math.round(0.2989 * r + 0.5870 * g + 0.1140 * b);
+    }
+
+    const dotSize = Math.max(Math.ceil(imgW / cols), 1);
+    const threshold = parseInt(thresholdSlider.value);
+    const inverted = invertToggle.checked;
+    const rMax = dotSize / 2.0;
+
+    const dots = [];
+    for (let y = 0; y < imgH; y += dotSize) {
+      for (let x = 0; x < imgW; x += dotSize) {
+        const cx = Math.min(x + Math.floor(dotSize / 2), imgW - 1);
+        const cy = Math.min(y + Math.floor(dotSize / 2), imgH - 1);
+        const brightness = gray[cy * imgW + cx];
+        let ratio;
+        if (inverted) {
+          ratio = Math.max(0, Math.min(1, (threshold - brightness) / threshold));
+        } else {
+          ratio = Math.max(0, Math.min(1, (brightness - threshold) / (255 - threshold)));
+        }
+        const r = rMax * ratio;
+        if (r > 0) dots.push({ x: x + r, y: y + r, r });
+      }
+    }
+
+    return { cols, imgW, imgH, dots };
+  }
+
+  function process() {
+    const data = collectDots();
+    if (!data) return;
+    const { cols, imgW, imgH, dots } = data;
+
+    outputCanvas.width = imgW;
+    outputCanvas.height = imgH;
+    const outCtx = outputCanvas.getContext('2d');
+
+    outCtx.fillStyle = rgbToString(hexToRgb(bgColor.value));
+    outCtx.fillRect(0, 0, imgW, imgH);
+
+    outCtx.beginPath();
+    outCtx.fillStyle = rgbToString(hexToRgb(fgColor.value));
+    for (const d of dots) {
+      outCtx.moveTo(d.x + d.r, d.y);
+      outCtx.arc(d.x, d.y, d.r, 0, Math.PI * 2);
+    }
+    outCtx.fill();
+
+    status.textContent = `${imgW} × ${imgH}px · ${cols} cols`;
+    outputMeta.textContent = `${imgW}px × ${imgH}px · ${outputFilename()}`;
+    downloadPngBtn.disabled = false;
+    downloadSvgBtn.disabled = false;
+  }
+
+  function buildSvg() {
+    const data = collectDots();
+    if (!data) return '';
+    const { imgW, imgH, dots } = data;
+    const parts = [
+      `<?xml version="1.0" encoding="UTF-8"?>`,
+      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${imgW} ${imgH}" width="${imgW}" height="${imgH}">`,
+      `<rect width="${imgW}" height="${imgH}" fill="${bgColor.value}"/>`,
+      `<g fill="${fgColor.value}">`,
+    ];
+    for (const d of dots) {
+      parts.push(`<circle cx="${d.x.toFixed(1)}" cy="${d.y.toFixed(1)}" r="${d.r.toFixed(1)}"/>`);
+    }
+    parts.push('</g>', '</svg>');
+    return parts.join('\n');
+  }
+
+  function downloadPng() {
+    const link = document.createElement('a');
+    link.download = outputFilename();
+    link.href = outputCanvas.toDataURL('image/png');
+    link.click();
+  }
+
+  function downloadSvg() {
+    const blob = new Blob([buildSvg()], { type: 'image/svg+xml' });
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(blob);
+    link.download = outputFilename('svg');
+    link.click();
+  }
+
+  function hexToRgb(hex) {
+    const v = parseInt(hex.replace('#', ''), 16);
+    return [(v >> 16) & 255, (v >> 8) & 255, v & 255];
+  }
+
+  function rgbToString(c) {
+    return `rgb(${c[0]},${c[1]},${c[2]})`;
+  }
+})();
+</script>
+</body>
+</html>
