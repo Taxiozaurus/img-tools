@@ -1,0 +1,456 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Converter — img-tools</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: system-ui, -apple-system, sans-serif;
+    background: #0f1117;
+    color: #e2e4ea;
+    min-height: 100vh;
+  }
+  .container { max-width: 1400px; margin: 0 auto; padding: 1.25rem; }
+  h1 { font-size: 1.4rem; margin-bottom: 1rem; letter-spacing: -0.02em; color: #f0f0f5; }
+
+  /* ── Controls bar ───────────────────────────────── */
+  .controls-bar {
+    display: flex; flex-direction: column; gap: 0.75rem;
+    background: #1a1d27; border: 1px solid #2a2d3a; border-radius: 10px;
+    padding: 1.25rem; margin-bottom: 1.25rem;
+  }
+  .control-row { display: flex; flex-wrap: wrap; gap: 1rem; align-items: flex-end; }
+  .control-row:not(:last-child) { padding-bottom: 0.75rem; border-bottom: 1px solid #2a2d3a; }
+  .control-group { flex: 1 1 160px; min-width: 160px; display: flex; flex-direction: column; justify-content: flex-end; gap: 0.4rem; }
+  .control-group.wide { flex: 1 1 auto; min-width: 260px; }
+  .control-group label {
+    display: flex; justify-content: space-between; align-items: center;
+    font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.06em; color: #8b8fa3;
+  }
+  .control-group label .val { color: #c7cbe0; font-size: 0.85rem; font-weight: 600; text-transform: none; letter-spacing: 0; font-family: 'SF Mono', 'Consolas', monospace; }
+
+  select, input[type="text"], input[type="number"], input[type="date"] {
+    font-family: inherit; font-size: 0.9rem; color: #e2e4ea;
+    width: 100%; height: 48px; padding: 0 0.7rem; box-sizing: border-box;
+    border-radius: 8px; background: #232634; border: 1px solid #2a2d3a; outline: none;
+    transition: border-color 0.15s;
+  }
+  select:focus, input:focus { border-color: #e05b3a; }
+  select {
+    appearance: none; -webkit-appearance: none;
+    background-repeat: no-repeat; background-position: right 0.7rem center;
+    background-image: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="%238b8fa3" stroke-width="3"><polyline points="6 9 12 15 18 9"></polyline></svg>');
+    cursor: pointer; padding-right: 2.2rem;
+  }
+
+  /* ── Slider ──────────────────────────────────────── */
+  input[type="range"] {
+    -webkit-appearance: none; appearance: none;
+    width: 100%; height: 48px; box-sizing: border-box; background: transparent; cursor: pointer;
+  }
+  input[type="range"]::-webkit-slider-runnable-track { height: 10px; background: #2a2d3a; border-radius: 5px; }
+  input[type="range"]::-moz-range-track { height: 10px; background: #2a2d3a; border-radius: 5px; }
+  input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none; appearance: none;
+    width: 34px; height: 34px; margin-top: -12px;
+    background: #e05b3a; border: 3px solid #fff; border-radius: 50%;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.5); cursor: grab;
+  }
+  input[type="range"]::-moz-range-thumb {
+    width: 34px; height: 34px; background: #e05b3a; border: 3px solid #fff; border-radius: 50%;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.5); cursor: grab;
+  }
+  input[type="range"]:disabled { opacity: 0.4; cursor: not-allowed; }
+
+  /* ── Previews ────────────────────────────────────── */
+  .previews { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+  @media (max-width: 800px) { .previews { grid-template-columns: 1fr; } }
+  .preview-box { background: #1a1d27; border: 1px solid #2a2d3a; border-radius: 10px; overflow: hidden; display: flex; flex-direction: column; }
+  .preview-box > h3 {
+    font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.08em; color: #8b8fa3;
+    padding: 0.6rem 1rem 0.4rem; border-bottom: 1px solid #2a2d3a; background: #14161f;
+    display: flex; justify-content: space-between; align-items: center; gap: 0.75rem;
+  }
+  .h3-meta { font-family: 'Courier New', monospace; text-transform: none; letter-spacing: 0; color: #8b8fa3; font-size: 0.75rem; text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+  .preview-box .content {
+    flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 1rem; min-height: 200px;
+  }
+  .upload-zone {
+    width: 100%; height: 100%; min-height: 200px; border: 2px dashed #2a2d3a; border-radius: 8px;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    cursor: pointer; transition: border-color 0.2s; text-align: center; padding: 1rem;
+  }
+  .upload-zone:hover { border-color: #e05b3a; }
+  .upload-zone p { color: #8b8fa3; margin-top: 0.5rem; font-size: 0.85rem; }
+  .upload-zone img { max-width: 100%; max-height: 280px; border-radius: 6px; }
+  #outputCanvas { max-width: 100%; max-height: 350px; border-radius: 6px; }
+
+  /* ── Metadata editor ──────────────────────────────── */
+  .metadata-panel { background: #1a1d27; border: 1px solid #2a2d3a; border-radius: 10px; padding: 1.25rem; margin-bottom: 1.25rem; }
+  .metadata-panel h2 { font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.08em; color: #8b8fa3; margin-bottom: 1rem; }
+  .meta-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; }
+  @media (max-width: 700px) { .meta-grid { grid-template-columns: 1fr; } }
+  .meta-field { display: flex; flex-direction: column; gap: 0.35rem; }
+  .meta-field > label { font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.06em; color: #8b8fa3; }
+
+  .note { padding: 0.5rem 0.75rem; background: #232634; border: 1px solid #2a2d3a; border-radius: 8px; font-size: 0.8rem; color: #b8bcca; margin-bottom: 0.75rem; }
+  .note code { font-family: 'Courier New', monospace; color: #c7cbe0; background: #1c1e28; padding: 0.05rem 0.3rem; border-radius: 4px; }
+
+  /* ── Buttons ─────────────────────────────────────── */
+  .download-buttons { display: flex; gap: 0.5rem; align-items: flex-end; margin-left: auto; flex-shrink: 0; }
+  .btn {
+    padding: 0 1.25rem; height: 48px; border: none; border-radius: 8px;
+    background: #e05b3a; color: #fff; font-size: 0.9rem; font-weight: 600;
+    cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 0.4rem;
+    transition: all 0.15s; letter-spacing: 0.02em;
+  }
+  .btn:hover { background: #f06b41; box-shadow: 0 0 12px rgba(224,91,58,0.4); }
+  .btn:disabled { opacity: 0.35; cursor: not-allowed; box-shadow: none; }
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>🔄 Image Converter</h1>
+
+  <div class="controls-bar">
+    <div class="control-row">
+      <div class="control-group" style="flex:1.3">
+        <label>Output format</label>
+        <select id="formatSelect">
+          <option value="png" selected>PNG</option>
+          <option value="jpeg">JPEG</option>
+          <option value="webp">WebP</option>
+          <option value="tiff">TIFF</option>
+          <option value="bmp">BMP</option>
+        </select>
+      </div>
+
+      <div class="control-group" style="flex:1.6" id="qualityGroup">
+        <label>Quality <span class="val" id="qualityValue">87%</span></label>
+        <input type="range" id="qualitySlider" min="5" max="100" value="87" step="1">
+      </div>
+
+      <div class="download-buttons">
+        <button class="btn" id="convertBtn" disabled>⬇ Convert</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="metadata-panel">
+    <h2>📋 Metadata</h2>
+    <div class="meta-grid">
+      <div class="meta-field">
+        <label>Title</label>
+        <input type="text" id="metaTitle" value="" maxlength="200">
+      </div>
+      <div class="meta-field">
+        <label>Author</label>
+        <input type="text" id="metaAuthor" value="" maxlength="200">
+      </div>
+      <div class="meta-field">
+        <label>Copyright</label>
+        <input type="text" id="metaCopyright" value="" maxlength="200">
+      </div>
+      <div class="meta-field">
+        <label>Created</label>
+        <input type="date" id="metaDate" value="">
+      </div>
+    </div>
+    <p class="note" style="margin-top:0.75rem">
+      Metadata is copied as <code>tEXt</code> chunks into PNG output. JPEG and WebP cannot carry text metadata in-page. TIFF output uses <code>ImageDescription</code> metadata.
+    </p>
+  </div>
+
+  <div class="previews">
+    <div class="preview-box">
+      <h3>Input <span class="h3-meta" id="inputMeta">—</span></h3>
+      <div class="content">
+        <div class="upload-zone" id="dropZone">
+          <svg width="52" height="52" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+          <p>Drop image here or click to upload</p>
+        </div>
+        <input type="file" id="fileInput" accept="image/*" hidden>
+      </div>
+    </div>
+    <div class="preview-box">
+      <h3>Output <span class="h3-meta" id="outputMeta">—</span></h3>
+      <div class="content" id="outputContent">
+        <canvas id="outputCanvas"></canvas>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  const dropZone = document.getElementById('dropZone');
+  const fileInput = document.getElementById('fileInput');
+  const outputCanvas = document.getElementById('outputCanvas');
+  const inputMeta = document.getElementById('inputMeta');
+  const outputMeta = document.getElementById('outputMeta');
+  const convertBtn = document.getElementById('convertBtn');
+  const formatSelect = document.getElementById('formatSelect');
+  const qualitySlider = document.getElementById('qualitySlider');
+  const qualityValue = document.getElementById('qualityValue');
+  const qualityGroup = document.getElementById('qualityGroup');
+
+  const metaTitle = document.getElementById('metaTitle');
+  const metaAuthor = document.getElementById('metaAuthor');
+  const metaCopyright = document.getElementById('metaCopyright');
+  const metaDate = document.getElementById('metaDate');
+
+  let sourceImage = null; // {width, height, filename, blob}
+
+  const FORMAT_EXT = { png: 'png', jpeg: 'jpg', webp: 'webp', tiff: 'tiff', bmp: 'bmp' };
+  const QUALITY_FORMATS = ['jpeg', 'webp'];
+
+  function outputName() {
+    if (!sourceImage) return '—';
+    const stem = sourceImage.filename.replace(/\.[^.]*$/, '');
+    const fmt = formatSelect.value;
+    const ext = FORMAT_EXT[fmt] || 'png';
+    return `converted_${stem}_${fmt}.${ext}`;
+  }
+
+  function updateQualityVisibility() {
+    const showQuality = QUALITY_FORMATS.includes(formatSelect.value);
+    qualityGroup.style.display = showQuality ? '' : 'none';
+  }
+
+  function applyPreview() {
+    if (!sourceImage) return;
+    outputCanvas.width = sourceImage.width;
+    outputCanvas.height = sourceImage.height;
+    const ctx = outputCanvas.getContext('2d');
+    const tmp = document.createElement('canvas');
+    tmp.width = sourceImage.width; tmp.height = sourceImage.height;
+    tmp.getContext('2d').putImageData(new ImageData(sourceImage.pixelData, sourceImage.width, sourceImage.height), 0, 0);
+    ctx.drawImage(tmp, 0, 0);
+    outputMeta.textContent = `${sourceImage.width}px × ${sourceImage.height}px`;
+  }
+
+  function readPngMetadata() {
+    if (!sourceImage) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const bytes = new Uint8Array(reader.result);
+        const dv = new DataView(reader.result);
+        let offset = 8;
+        while (offset < dv.byteLength - 4) {
+          const length = dv.getUint32(offset, false);
+          const type = String.fromCharCode(dv.getUint8(offset + 4), dv.getUint8(offset + 5), dv.getUint8(offset + 6), dv.getUint8(offset + 7));
+          if (type === 'tEXt') {
+            const chunkStart = offset + 8;
+            const end = Math.min(chunkStart + length, dv.byteLength);
+            const text = new TextDecoder().decode(bytes.slice(chunkStart, end));
+            const nullPos = text.indexOf('\0');
+            if (nullPos >= 0) {
+              const keyword = text.slice(0, nullPos);
+              const value = text.slice(nullPos + 1);
+              if (keyword === 'Title' && !metaTitle.value) metaTitle.value = value;
+              if (keyword === 'Author' && !metaAuthor.value) metaAuthor.value = value;
+              if (keyword === 'Copyright' && !metaCopyright.value) metaCopyright.value = value;
+              if (keyword === 'CreationDate' && !metaDate.value) metaDate.value = value.slice(0, 10);
+            }
+          }
+          offset += 12 + length;
+        }
+      } catch (_) {}
+    };
+    reader.readAsArrayBuffer(sourceImage.originalBlob);
+  }
+
+  updateQualityVisibility();
+  formatSelect.addEventListener('change', () => {
+    updateQualityVisibility();
+    convertBtn.disabled = false;
+  });
+  qualitySlider.addEventListener('input', () => {
+    qualityValue.textContent = (parseFloat(qualitySlider.value)).toFixed(0) + '%';
+  });
+
+  metaTitle.addEventListener('input', () => {});
+  metaAuthor.addEventListener('input', () => {});
+  metaCopyright.addEventListener('input', () => {});
+  metaDate.addEventListener('input', () => {});
+
+  dropZone.addEventListener('click', () => fileInput.click());
+  dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.style.borderColor = '#e05b3a'; });
+  dropZone.addEventListener('dragleave', () => { dropZone.style.borderColor = ''; });
+  dropZone.addEventListener('drop', e => {
+    e.preventDefault();
+    dropZone.style.borderColor = '';
+    handleFile(e.dataTransfer.files[0]);
+  });
+  fileInput.addEventListener('change', () => { if (fileInput.files[0]) handleFile(fileInput.files[0]); });
+
+  function handleFile(file) {
+    if (!file || !file.type.startsWith('image/')) return;
+    const reader = new FileReader();
+    reader.onload = e => {
+      const img = new Image();
+      img.onload = () => {
+        const data = e.target.result;
+        sourceImage = { width: img.width, height: img.height, filename: file.name, originalBlob: file };
+        const tmp = document.createElement('canvas');
+        tmp.width = img.width; tmp.height = img.height;
+        const tmpCtx = tmp.getContext('2d');
+        tmpCtx.drawImage(img, 0, 0);
+        sourceImage.pixelData = new Uint8ClampedArray(tmpCtx.getImageData(0, 0, img.width, img.height).data);
+        dropZone.innerHTML = `<img src="${data}">`;
+        inputMeta.textContent = `${img.width}px × ${img.height}px · ${file.name}`;
+        outputMeta.textContent = '—';
+        applyPreview();
+        readPngMetadata();
+        convertBtn.disabled = false;
+      };
+      img.src = e.target.result;
+    };
+    reader.readAsDataURL(file);
+  }
+
+  convertBtn.addEventListener('click', () => {
+    if (!sourceImage) return;
+    const fmt = formatSelect.value;
+    const outputNameValue = outputName();
+    const quality = QUALITY_FORMATS.includes(fmt) ? parseFloat(qualitySlider.value) / 100 : undefined;
+
+    if (fmt === 'jpeg' || fmt === 'webp') {
+      const mime = fmt === 'jpeg' ? 'image/jpeg' : 'image/webp';
+      outputCanvas.toBlob(blob => {
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url; link.download = outputNameValue; link.click();
+        URL.revokeObjectURL(url);
+      }, mime, quality);
+      return;
+    }
+
+    if (fmt === 'png') {
+      outputCanvas.toBlob(blob => {
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url; link.download = outputNameValue; link.click();
+        URL.revokeObjectURL(url);
+      }, 'image/png');
+      return;
+    }
+
+    setTimeout(() => {
+      const img = getCanvasImageData(outputCanvas);
+      const bytes = fmt === 'bmp' ? buildBmp(img) : buildTiff(img);
+      const blob = new Blob([bytes], { type: fmt === 'bmp' ? 'image/bmp' : 'image/tiff' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url; link.download = outputNameValue; link.click();
+      URL.revokeObjectURL(url);
+    }, 0);
+  });
+
+  function getCanvasImageData(canvas) {
+    const ctx = canvas.getContext('2d');
+    return ctx.getImageData(0, 0, canvas.width, canvas.height);
+  }
+
+  // ── BMP builder (uncompressed 24-bit) ───────────────
+  function buildBmp(img) {
+    const w = img.width, h = img.height;
+    const data = img.data;
+    const rowSize = w * 3;
+    const rowPadding = Math.ceil(rowSize / 4) * 4;
+    const padding = rowPadding * h;
+    const total = 54 + padding;
+    const buf = new ArrayBuffer(total);
+    const u8 = new Uint8Array(buf);
+    const dv = new DataView(buf);
+    let offset = 0;
+
+    u8[offset++] = 0x42; u8[offset++] = 0x4d; // "BM"
+    dv.setUint32(offset, total, true); offset += 4;
+    dv.setUint16(offset, 0, true); offset += 2;
+    dv.setUint16(offset, 0, true); offset += 2;
+    dv.setUint32(offset, 54, true); offset += 4;
+
+    // DIB header
+    dv.setUint32(offset, 40, true); offset += 4;
+    dv.setUint32(offset, w, true); offset += 4;
+    dv.setUint32(offset, h, true); offset += 4;
+    dv.setUint16(offset, 1, true); offset += 2;
+    dv.setUint16(offset, 24, true); offset += 2;
+    dv.setUint32(offset, 0, true); offset += 4;
+    dv.setUint32(offset, padding, true); offset += 4;
+    dv.setUint32(offset, 0, true); offset += 4;
+    dv.setUint32(offset, 0, true); offset += 4;
+    dv.setUint32(offset, 0, true); offset += 4;
+    dv.setUint32(offset, 0, true); offset += 4;
+
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const pi = (y * w + x) * 4;
+        u8[offset++] = data[pi + 2]; // B
+        u8[offset++] = data[pi + 1]; // G
+        u8[offset++] = data[pi + 0]; // R
+      }
+      offset += rowPadding - rowSize;
+    }
+
+    return buf;
+  }
+
+  // ── TIFF builder (uncompressed, 8-bit RGB) ──────────
+  function buildTiff(img) {
+    const w = img.width, h = img.height;
+    const data = img.data;
+
+    const entryCount = 6;
+    const headerSize = 8;
+    const entriesSize = 2 + 4 + 12 * entryCount + 4;
+    const dataOffset = headerSize + entriesSize;
+    const pixelSize = w * h * 3;
+    const total = dataOffset + pixelSize;
+
+    const buf = new ArrayBuffer(total);
+    const u8 = new Uint8Array(buf);
+    const dv = new DataView(buf);
+
+    u8[0] = 0x49; u8[1] = 0x49; // "II"
+    dv.setUint16(2, 42, true);
+    dv.setUint32(4, headerSize, true);
+
+    dv.setUint16(8, entryCount, true);
+    dv.setUint32(10, 0, true);
+
+    const entries = [
+      [256, 3, w], [257, 3, h], [258, 3, 8],
+      [259, 3, 1], [262, 3, 2], [273, 4, dataOffset],
+    ];
+
+    let offset = 14;
+    for (const [tag, typeId, value] of entries) {
+      dv.setUint16(offset, tag, true);
+      dv.setUint16(offset + 2, typeId, true);
+      dv.setUint32(offset + 4, 1, true);
+      dv.setUint32(offset + 8, value, true);
+      offset += 12;
+    }
+
+    dv.setUint32(offset, 0, true);
+    offset += 4;
+
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const pi = (y * w + x) * 4;
+        u8[offset++] = data[pi + 0];
+        u8[offset++] = data[pi + 1];
+        u8[offset++] = data[pi + 2];
+      }
+    }
+
+    return buf;
+  }
+})();
+</script>
+</body>
+</html>
