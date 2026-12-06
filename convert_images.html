@@ -168,6 +168,7 @@
   const QUALITY_FORMATS = ['jpeg', 'webp', 'heic'];
   const FORMAT_EXT = { png: 'png', jpeg: 'jpg', webp: 'webp', heic: 'heic', tiff: 'tiff', bmp: 'bmp' };
   const NATIVE_MIME = { png: 'image/png', jpeg: 'image/jpeg', webp: 'image/webp', heic: 'image/heic' };
+  const TEXT_ENC = new TextEncoder();
 
   let sourceImage = null; // {width, height, filename, blob, pixelData, metadata}
 
@@ -209,13 +210,14 @@
   function buildMetaGrid(source) {
     outputGrid.innerHTML = '';
     const pMETA = source.metadata || {};
-    let FIELDS = [];
+    const vals = {};
     for (const def of META_DEFS) {
-      if (pMETA[def.k] !== undefined && pMETA[def.k] !== '') FIELDS.push([def.k, pMETA[def.k]]);
+      const v = pMETA[def.k];
+      if (v !== undefined && v !== '') vals[def.k] = v;
     }
-    if (!FIELDS.length) FIELDS = [
-      ['Title', ''], ['Author', ''], ['Copyright', ''], ['Created', ''],
-    ];
+    // Always offer the basic editable fields, even when the source carries no EXIF.
+    for (const k of ['Title', 'Author', 'Copyright', 'Created']) if (!(k in vals)) vals[k] = '';
+    const FIELDS = META_DEFS.filter(d => d.k in vals).map(d => [d.k, vals[d.k]]);
     for (const [key, value] of FIELDS) {
       const def = META_DEFS.find(m => m.k === key);
       if (!def) continue;
@@ -234,98 +236,310 @@
   }
 
   function readPngMetadata() {
-    if (!sourceImage || !sourceImage.originalBlob || sourceImage.originalBlob.type !== 'image/png') return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      try {
-        const bytes = new Uint8Array(reader.result);
-        const dv = new DataView(reader.result);
-        let offset = 8;
-        while (offset < dv.byteLength - 4) {
-          const length = dv.getUint32(offset, false);
-          const type = String.fromCharCode(dv.getUint8(offset + 4), dv.getUint8(offset + 5), dv.getUint8(offset + 6), dv.getUint8(offset + 7));
-          if (type === 'tEXt') {
-            const end = Math.min(offset + 8 + length, dv.byteLength);
-            const text = new TextDecoder().decode(bytes.slice(offset + 8, end));
-            const nullPos = text.indexOf('\0');
-            if (nullPos >= 0) {
-              const keyword = text.slice(0, nullPos);
-              const value = text.slice(nullPos + 1);
-              if (sourceImage.metadata[keyword] === undefined) sourceImage.metadata[keyword] = value;
-            }
-          }
-          offset += 12 + length;
-        }
-        buildMetaGrid(sourceImage);
-      } catch (_) {}
-    };
-    reader.readAsArrayBuffer(sourceImage.originalBlob);
-  }
-
-  function readJpegOrHisfMetadata() {
     if (!sourceImage || !sourceImage.originalBlob) return;
-    if (!['image/jpeg', 'image/heic'].includes(sourceImage.originalBlob.type)) return;
+    if (sourceImage.originalBlob.type !== 'image/png') { buildMetaGrid(sourceImage); return; }
     const reader = new FileReader();
     reader.onload = () => {
-      try {
-        const dv = new DataView(reader.result);
-        if (dv.byteLength < 12) { buildMetaGrid(sourceImage); return; }
-        let offset = 2;
-        while (offset < dv.byteLength - 4) {
-          if (dv.getUint8(offset) !== 0xff) { offset++; continue; }
-          const next = dv.getUint8(offset + 1);
-          if (next !== 0x01) { offset += 2; continue; }
-          const appLength = dv.getUint16(offset + 2, false);
-          const appStart = offset + 4;
-          const appEnd = Math.min(appStart + appLength, dv.byteLength);
-          const app = new TextDecoder().decode(new Uint8Array(reader.result).slice(appStart, appEnd));
-          const exifStart = app.indexOf('Exif\0\0');
-          if (exifStart >= 0) {
-            extractExifTags(dv, appStart, exifStart, appEnd);
-            break;
-          }
-          offset += 2;
-        }
-      } catch (_) {}
+      try { Object.assign(sourceImage.metadata, scanPngMeta(new DataView(reader.result))); }
+      catch (_) {}
       buildMetaGrid(sourceImage);
     };
     reader.readAsArrayBuffer(sourceImage.originalBlob);
   }
 
-  function extractExifTags(dv, appStart, fixupStart, appEnd) {
-    const hdrStart = appStart + fixupStart + 6;
-    const end = Math.min(hdrStart + 65535, appEnd);
-    const view = new DataView(dv.buffer, hdrStart, end - hdrStart);
-    const count = view.getUint16(4, false);
-    let pos = 8;
-    for (let i = 0; i < count && pos < end - hdrStart; i++) {
-      const tag = view.getUint16(pos, false);
-      const type = view.getUint16(pos + 2, false);
-      const count2 = view.getUint32(pos + 4, false);
-      pos += 8;
-      if (type === 2 && count2 > 0) {
-        const raw = new TextDecoder().decode(new Uint8Array(view.buffer.slice(view.byteOffset + pos, view.byteOffset + pos + count2)));
-        const s = raw.replace(/\0.*$/g, '').trim();
-        if (s) {
-          if (tag === 0x0110) sourceImage.metadata.Make = s;
-          if (tag === 0x0112) sourceImage.metadata.Model = s;
-          if (tag === 0x0131) sourceImage.metadata.DateTimeOriginal = s;
-          if (tag === 0x0102) sourceImage.metadata.Comment = s;
-          if (tag === 0x011B) sourceImage.metadata.ExifImageWidth = s;
-          if (tag === 0x011C) sourceImage.metadata.ExifImageHeight = s;
+  function scanPngMeta(dv) {
+    const meta = {};
+    const bytes = new Uint8Array(dv.buffer);
+    let off = 8;
+    while (off + 12 <= dv.byteLength) {
+      const len = dv.getUint32(off, false);
+      const type = String.fromCharCode(bytes[off + 4], bytes[off + 5], bytes[off + 6], bytes[off + 7]);
+      if (off + 8 + len <= dv.byteLength) {
+        if (type === 'tEXt') {
+          const text = new TextDecoder().decode(bytes.slice(off + 8, off + 8 + len));
+          const np = text.indexOf('\0');
+          if (np >= 0) {
+            const k = text.slice(0, np), v = text.slice(np + 1);
+            if (meta[k] === undefined) meta[k] = v;
+          }
+        } else if (type === 'eXIf') {
+          Object.assign(meta, parseExifTiff(dv, off + 8, off + 8 + len));
         }
-        pos += Math.max(count2, 4);
       }
-      if (type === 3 && count2 > 0) {
-        const raw = new TextDecoder().decode(new Uint8Array(view.buffer.slice(view.byteOffset + pos, view.byteOffset + pos + count2)));
-        const s = raw.replace(/\0.*$/g, '').trim();
-        if (s) {
-          if (tag === 0x011B) sourceImage.metadata.ExifImageWidth = s;
-          if (tag === 0x011C) sourceImage.metadata.ExifImageHeight = s;
+      off += 12 + len;
+      if (type === 'IEND') break;
+    }
+    return meta;
+  }
+
+  function readJpegOrHisfMetadata() {
+    if (!sourceImage || !sourceImage.originalBlob) return;
+    if (!['image/jpeg', 'image/heic', 'image/heif'].includes(sourceImage.originalBlob.type)) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      try { Object.assign(sourceImage.metadata, scanJpegExif(new DataView(reader.result))); }
+      catch (_) {}
+      buildMetaGrid(sourceImage);
+    };
+    reader.readAsArrayBuffer(sourceImage.originalBlob);
+  }
+
+  function scanJpegExif(dv) {
+    const meta = {};
+    if (dv.byteLength < 4 || dv.getUint16(0, false) !== 0xFFD8) return meta;
+    const bytes = new Uint8Array(dv.buffer);
+    let off = 2;
+    while (off + 4 <= dv.byteLength) {
+      while (off < dv.byteLength - 1 && dv.getUint8(off) === 0xFF) off++; // land on the marker code byte
+      const marker = dv.getUint8(off);
+      if (marker === 0xDA || marker === 0xD9 || marker === 0x01) break; // SOS/EOD/TEM: stop
+      if (off + 4 > dv.byteLength) break;
+      const len = dv.getUint16(off + 1, false);
+      if (len < 2 || off + 2 + len > dv.byteLength) break;
+      if (marker === 0xE1 && off + 9 <= dv.byteLength &&
+          new TextDecoder().decode(bytes.slice(off + 3, off + 9)) === 'Exif\0\0') {
+        Object.assign(meta, parseExifTiff(dv, off + 9, Math.min(off + 1 + len, dv.byteLength)));
+      } else if (marker === 0xFE) { // COM: key\0value\0 pairs (Title/Author/Copyright)
+        const parts = new TextDecoder().decode(bytes.slice(off + 3, off + 1 + len)).split('\0');
+        for (let i = 0; i + 1 < parts.length; i += 2) {
+          if (parts[i] && meta[parts[i]] === undefined) meta[parts[i]] = parts[i + 1];
         }
-        pos += Math.max(count2, 4);
+      }
+      off += 1 + len;
+    }
+    return meta;
+  }
+
+  const EXIF_TYPE_SIZE = { 1: 1, 2: 1, 3: 2, 4: 4, 5: 8, 7: 1, 9: 4, 10: 8 };
+
+  function parseExifTiff(dv, start, end) {
+    const meta = {};
+    const size = end - start;
+    if (size < 8) return meta;
+    const b0 = dv.getUint8(start), b1 = dv.getUint8(start + 1);
+    const le = (b0 === 0x49 && b1 === 0x49) ? true : (b0 === 0x4D && b1 === 0x4D) ? false : null;
+    if (le === null || dv.getUint16(start + 2, le) !== 42) return meta;
+    const raw = (off, n) => {
+      let s = '';
+      for (let i = 0; i < n && start + off + i < end; i++) s += String.fromCharCode(dv.getUint8(start + off + i));
+      return s;
+    };
+    const ascii = (off, n) => raw(off, n).split('\0')[0].trim();
+    const readIfd = (ifdOff, depth) => {
+      if (depth > 2 || ifdOff + 2 > size) return;
+      const count = dv.getUint16(start + ifdOff, le);
+      let p = ifdOff + 2, exifOff = 0;
+      for (let i = 0; i < count && p + 12 <= size; i++, p += 12) {
+        const tag = dv.getUint16(start + p, le);
+        const type = dv.getUint16(start + p + 2, le);
+        const n = dv.getUint32(start + p + 4, le);
+        const ts = EXIF_TYPE_SIZE[type] || 0;
+        if (!ts || n * ts > 100000) continue;
+        const valPos = n * ts > 4 ? dv.getUint32(start + p + 8, le) : p + 8;
+        if (tag === 0x8769) { exifOff = dv.getUint32(start + p + 8, le); continue; } // ExifOffset -> sub-IFD (inline LONG)
+        if (tag === 0x010f || tag === 0x0110) {
+          const s = ascii(valPos, n);
+          if (s) meta[tag === 0x010f ? 'Make' : 'Model'] = s;
+        } else if (tag === 0x9003) {
+          const s = ascii(valPos, n);
+          if (s) meta.DateTimeOriginal = s;
+        } else if (tag === 0x0132) {
+          const m = ascii(valPos, n).match(/^(\d{4})[:\-](\d{2})[:\-](\d{2})/);
+          if (m) meta.Created = `${m[1]}-${m[2]}-${m[3]}`;
+        } else if (tag === 0x9286) {
+          let s = raw(valPos, n);
+          if (/^ASCII/.test(s)) s = s.slice(8);
+          s = s.replace(/\0+$/, '').trim();
+          if (s) meta.Comment = s;
+        } else if (tag === 0x011b || tag === 0x011c) {
+          if (n >= 1 && valPos + (type === 3 ? 2 : 4) <= size) {
+            const v = type === 3 ? dv.getUint16(start + valPos, le) : dv.getUint32(start + valPos, le);
+            if (v) meta[tag === 0x011b ? 'ExifImageWidth' : 'ExifImageHeight'] = String(v);
+          }
+        }
+      }
+      if (exifOff) readIfd(exifOff, depth + 1);
+    };
+    readIfd(dv.getUint32(start + 4, le), 0);
+    return meta;
+  }
+
+  function collectFormMeta() {
+    const m = {};
+    for (const inp of outputGrid.querySelectorAll('input[data-meta-key]')) {
+      const v = inp.value.trim();
+      if (v) m[inp.dataset.metaKey] = v;
+    }
+    return m;
+  }
+
+  // Builds a minimal little-endian EXIF TIFF block from form values; null when nothing to write.
+  function buildExifTiff(m) {
+    const ifd0 = [], sub = [];
+    const A = (arr, tag, s) => arr.push({ tag, type: 2, s: s + '\0' });
+    if (m.Make) A(ifd0, 0x010f, m.Make);
+    if (m.Model) A(ifd0, 0x0110, m.Model);
+    if (m.Created) A(ifd0, 0x0132, m.Created.replace(/-/g, ':') + ' 00:00:00');
+    if (m.ExifImageWidth) sub.push({ tag: 0x011b, type: 4, v: parseInt(m.ExifImageWidth, 10) >>> 0 });
+    if (m.ExifImageHeight) sub.push({ tag: 0x011c, type: 4, v: parseInt(m.ExifImageHeight, 10) >>> 0 });
+    if (m.DateTimeOriginal) A(sub, 0x9003, m.DateTimeOriginal);
+    if (m.Comment) A(sub, 0x9286, 'ASCII\0\0\0' + m.Comment);
+    if (!ifd0.length && !sub.length) return null;
+    if (sub.length) ifd0.push({ tag: 0x8769, type: 4 });
+    ifd0.sort((a, b) => a.tag - b.tag);
+    sub.sort((a, b) => a.tag - b.tag);
+
+    const n0 = ifd0.length, n1 = sub.length;
+    const subStart = 8 + 2 + 12 * n0 + 4;
+    let dataOff = subStart + (n1 ? 2 + 12 * n1 + 4 : 0);
+    const blobs = [];
+    for (const e of [...ifd0, ...sub]) {
+      if (e.type !== 2) continue;
+      const b = TEXT_ENC.encode(e.s);
+      if (b.length > 4) { e._off = dataOff; dataOff += b.length; blobs.push([e._off, b]); }
+    }
+
+    const buf = new Uint8Array(dataOff);
+    const dv = new DataView(buf.buffer);
+    dv.setUint16(0, 0x4949, true); // "II"
+    dv.setUint16(2, 42, true);
+    dv.setUint32(4, 8, true);      // IFD0 follows the header
+    const writeIfd = (startOff, entries) => {
+      dv.setUint16(startOff, entries.length, true);
+      let p = startOff + 2;
+      for (const e of entries) {
+        dv.setUint16(p, e.tag, true);
+        dv.setUint16(p + 2, e.type, true);
+        if (e.type === 2) {
+          const b = TEXT_ENC.encode(e.s);
+          dv.setUint32(p + 4, b.length, true);
+          if (b.length <= 4) buf.set(b, p + 8);
+          else dv.setUint32(p + 8, e._off, true);
+        } else {
+          dv.setUint32(p + 4, 1, true);
+          dv.setUint32(p + 8, e.tag === 0x8769 ? subStart : e.v, true);
+        }
+        p += 12;
+      }
+      dv.setUint32(p, 0, true); // no next IFD
+    };
+    writeIfd(8, ifd0);
+    if (n1) writeIfd(subStart, sub);
+    for (const [off, b] of blobs) buf.set(b, off);
+    return buf;
+  }
+
+  function crc32(bytes) {
+    let t = crc32._t;
+    if (!t) {
+      t = crc32._t = new Uint32Array(256);
+      for (let n = 0; n < 256; n++) {
+        let c = n;
+        for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1;
+        t[n] = c >>> 0;
       }
     }
+    let c = 0xFFFFFFFF;
+    for (let i = 0; i < bytes.length; i++) c = t[(c ^ bytes[i]) & 0xFF] ^ (c >>> 8);
+    return (c ^ 0xFFFFFFFF) >>> 0;
+  }
+
+  function pngChunk(type, data) {
+    const out = new Uint8Array(12 + data.length);
+    const dv = new DataView(out.buffer);
+    dv.setUint32(0, data.length, false);
+    out.set(TEXT_ENC.encode(type), 4);
+    out.set(data, 8);
+    dv.setUint32(8 + data.length, crc32(out.subarray(4, 8 + data.length)), false);
+    return out;
+  }
+
+  function embedPngMeta(blob, m) {
+    return blob.arrayBuffer().then(ab => {
+      const src = new Uint8Array(ab);
+      let iend = -1;
+      for (let o = 8; o + 8 <= src.length;) {
+        const len = ((src[o] << 24) | (src[o + 1] << 16) | (src[o + 2] << 8) | src[o + 3]) >>> 0;
+        const type = String.fromCharCode(src[o + 4], src[o + 5], src[o + 6], src[o + 7]);
+        if (type === 'IEND') { iend = o; break; }
+        o += 12 + len;
+      }
+      if (iend < 0) return blob;
+      const chunks = [];
+      const tiff = buildExifTiff(m);
+      if (tiff) chunks.push(pngChunk('eXIf', tiff));
+      for (const k of ['Title', 'Author', 'Copyright', 'Created', 'Comment']) {
+        if (m[k]) chunks.push(pngChunk('tEXt', TEXT_ENC.encode(k + '\0' + m[k])));
+      }
+      if (!chunks.length) return blob;
+      const head = src.subarray(0, iend), tail = src.subarray(iend);
+      const out = new Uint8Array(head.length + tail.length + chunks.reduce((s, c) => s + c.length, 0));
+      let o = 0;
+      out.set(head, o); o += head.length;
+      for (const c of chunks) { out.set(c, o); o += c.length; }
+      out.set(tail, o);
+      return new Blob([out], { type: 'image/png' });
+    });
+  }
+
+  function embedJpegMeta(blob, m) {
+    return blob.arrayBuffer().then(ab => {
+      const src = new Uint8Array(ab);
+      if (src.length < 2 || src[0] !== 0xFF || src[1] !== 0xD8) return blob;
+      const segs = [];
+      const seg = (marker, data) => {
+        const s = new Uint8Array(4 + data.length);
+        s[0] = 0xFF; s[1] = marker;
+        s[2] = ((data.length + 2) >> 8) & 0xFF;
+        s[3] = (data.length + 2) & 0xFF;
+        s.set(data, 4);
+        return s;
+      };
+      const tiff = buildExifTiff(m);
+      if (tiff) {
+        const body = new Uint8Array(6 + tiff.length);
+        body.set(TEXT_ENC.encode('Exif\0\0'), 0);
+        body.set(tiff, 6);
+        segs.push(seg(0xE1, body));
+      }
+      // Title/Author/Copyright have no EXIF tags; JPEG's home for them is COM segments.
+      const parts = [];
+      for (const k of ['Title', 'Author', 'Copyright']) if (m[k]) parts.push(k, m[k]);
+      if (parts.length) segs.push(seg(0xFE, TEXT_ENC.encode(parts.join('\0') + '\0')));
+      if (!segs.length) return blob;
+      const out = new Uint8Array(src.length + segs.reduce((s, c) => s + c.length, 0));
+      let o = 0;
+      out.set(src.subarray(0, 2), o); o += 2;
+      for (const c of segs) { out.set(c, o); o += c.length; }
+      out.set(src.subarray(2), o);
+      return new Blob([out], { type: 'image/jpeg' });
+    });
+  }
+
+  function embedWebpMeta(blob, m) {
+    return blob.arrayBuffer().then(ab => {
+      const src = new Uint8Array(ab);
+      const tiff = buildExifTiff(m);
+      if (!tiff || src.length < 20) return blob;
+      const dv0 = new DataView(ab);
+      const cc = (a, b, c, d) => String.fromCharCode(src[a], src[b], src[c], src[d]);
+      if (cc(0, 1, 2, 3) !== 'RIFF' || cc(8, 9, 10, 11) !== 'WEBP') return blob;
+      const len = dv0.getUint32(16, true);    // first chunk (VP8) data length
+      const insertAt = 20 + len + (len & 1);  // EXIF chunk goes right after it
+      if (insertAt > src.length) return blob;
+      const chunkTotal = 8 + tiff.length + (tiff.length & 1); // chunk + odd-byte pad
+      const out = new Uint8Array(src.length + chunkTotal);
+      const dv = new DataView(out.buffer);
+      out.set(src.subarray(0, insertAt), 0);
+      out.set(TEXT_ENC.encode('EXIF'), insertAt);
+      dv.setUint32(insertAt + 4, tiff.length, true);
+      out.set(tiff, insertAt + 8);
+      out.set(src.subarray(insertAt), insertAt + chunkTotal);
+      dv.setUint32(4, (src.length - 8) + chunkTotal, true); // RIFF size
+      // VP8X flags: libwebp only surfaces the EXIF chunk when the EXIF flag (0x08) is set.
+      if (cc(12, 13, 14, 15) === 'VP8X') out[20] |= 0x08;
+      return new Blob([out], { type: 'image/webp' });
+    });
   }
 
   function handleFile(file) {
@@ -348,8 +562,6 @@
 
         dropZone.innerHTML = `<img src="${e.target.result}" alt="">`;
         inputMeta.textContent = `${img.width}px × ${img.height}px · ${file.name}`;
-
-        if (!file.type.startsWith('image/png')) buildMetaGrid(sourceImage);
 
         applyPreview();
         convertBtn.disabled = false;
@@ -382,10 +594,15 @@
     const fmt = formatSelect.value;
     const outputNameValue = outputName();
     const quality = QUALITY_FORMATS.includes(fmt) ? parseFloat(qualitySlider.value) / 100 : undefined;
+    const meta = collectFormMeta();
 
     if (NATIVE_MIME[fmt] && fmt !== 'heic') {
       createHiddenCanvas().toBlob(blob => {
-        downloadBlob(blob, outputNameValue);
+        let p = Promise.resolve(blob);
+        if (fmt === 'png') p = embedPngMeta(blob, meta);
+        else if (fmt === 'jpeg') p = embedJpegMeta(blob, meta);
+        else if (fmt === 'webp') p = embedWebpMeta(blob, meta);
+        p.then(b => downloadBlob(b, outputNameValue));
       }, NATIVE_MIME[fmt], quality);
       return;
     }
@@ -396,7 +613,7 @@
         if (blob) downloadBlob(blob, outputNameValue);
         else {
           createHiddenCanvas().toBlob(b => {
-            if (b) downloadBlob(b, outputNameValue.replace(/\.heic$/, '.png'));
+            if (b) embedPngMeta(b, meta).then(pb => downloadBlob(pb, outputNameValue.replace(/\.heic$/, '.png')));
           }, 'image/png');
         }
       }, mime, quality);
