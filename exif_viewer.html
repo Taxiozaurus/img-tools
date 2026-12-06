@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EXIF Viewer — img-tools</title>
+<style>
+:root { color-scheme: dark; }
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { background: #0f1117; color: #e2e4ea; font-family: system-ui, -apple-system, sans-serif; }
+.wrap { max-width: 1100px; margin: auto; padding: 1.25rem; }
+.top { display: flex; align-items: center; justify-content: space-between; gap: 1.4rem; }
+h1 { color: #f1f1f5; letter-spacing: -.03em; font-size: 1.4rem; }
+p { color: #8b8fa3; }
+.button { display: inline-block; color: #f5f5f6; border: 1px solid rgba(224,91,58,.6); background: linear-gradient(#d75832, #ca4427); text-decoration: none; border-radius: 8px; padding: .6rem .85rem; font-weight: 650; cursor: pointer; white-space: nowrap; }
+#pick { display: none; }
+#drop { box-sizing: border-box; border: 1.5px dashed #2a2d3a; border-radius: 10px; min-height: 5rem; margin-top: 1rem; text-align: center; background: #14161f; cursor: pointer; }
+#drop b { color: #f5f5f6; }
+#drop p { color: #8b8fa3; margin: .25rem 0 0; }
+#drop:hover, #drop:focus { border-color: #e05b3a; }
+#error { min-height: 1.5rem; margin-top: .45rem; color: #ff8b7d; font-size: .85rem; }
+.result { display: grid; grid-template-columns: minmax(170px, 205px) 1fr; gap: 1rem; margin-top: 1.15rem; }
+.panel { background: #1a1d27; border: 1px solid #2a2d3a; border-radius: 10px; overflow: hidden; }
+.panel h2 { background: #13151f; color: #aab0be; letter-spacing: .08em; font-size: .68rem; padding: .6rem .75rem; border-bottom: 1px solid #2a2d3a; }
+.thumb { margin: 0; max-width: 100%; object-fit: contain; max-height: 360px; background: #14161f; border-radius: 0; border-bottom: 1px solid #2a2d3a; }
+.summary { padding: .8rem .95rem; color: #9da3b2; font-size: .74rem; }
+.toolbar { display: flex; gap: .65rem; align-items: center; padding: .45rem; border-bottom: 1px solid #2a2d3a; }
+.fields { overflow: auto; }
+.fields table { width: 100%; width: 100%; border-collapse: collapse; table-layout: fixed; }
+.fields th, .fields td { color: #a5a9b7; font-size: .76rem; line-height: 1.42; padding: .45rem .6rem; vertical-align: top; text-align: left; border-bottom: 1px solid #292c38; }
+.fields th { width: 32%; color: #9da3b2; }
+.fields td { color: #ddd8ca; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; overflow-wrap: anywhere; }
+.empty { padding: .8rem; color: #8b8fa3; font-size: .85rem; }
+@media (max-width: 720px) { .meta { grid-template-columns: 1fr; } .top { align-items: center; } }
+</style>
+</head>
+<body>
+<main class="wrap">
+  <div class="top">
+    <h1>EXIF Viewer</h1>
+    <label class="button" for="pick">Choose image</label><input id="pick" type="file" accept="image/jpeg,image/tiff,image/x-tiff,image/png,image/jp2,application/octet-stream">
+  </div>
+  <div id="drop" tabindex="0" role="button" aria-label="Choose, drop or open an image"><b>Drop an image here</b></div><p id="err"></p>
+  <section class="result" id="result" aria-live="polite">
+    <div class="panel">
+      <h2>Preview</h2>
+      <img id="preview" class="thumb" alt="Image preview">
+      <div id="summary" class="summary"></div>
+    </div>
+    <div class="panel">
+      <h2>EXIF fields</h2>
+      <div class="toolbar"><input id="filterBox" type="search" placeholder="Filter fields…" aria-label="Filter fields"></div>
+      <div class="fields">
+        <table id="kvList" aria-label="EXIF fields"><tbody></tbody></table>
+        <div id="emptyState" class="empty" hidden>No EXIF fields were found.</div>
+      </div>
+    </div>
+  </section>
+</main>
+<script>
+'use strict';
+
+const $ = id => document.getElementById(id);
+const pick = $('pick'), drop = $('drop'), result = $('result'), preview = $('preview'), summary = $('summary'), err = $('err'), filterBox = $('filterBox'), kvList = $('kvList'), emptyState = $('emptyState');
+let fields = [];
+
+const ftypes = { 1: 1, 2: 1, 3: 2, 4: 4, 5: 8, 6: 2, 7: 1, 8: 4, 9: 4, 10: 8, 11: 8, 12: 8 };
+const names = {
+  0x010c: 'Image Description',
+  0x010e: 'Document Name',
+  0x010f: 'Make', 0x0110: 'Model',
+  0x011b: 'Image Width', 0x011c: 'Image Height',
+  0x0131: 'Copyright', 0x0132: 'Date Time', 0x0138: 'Artist', 0x011b: 'Image Width',
+  0x013e: 'Digitized',
+  0x8868: 'Lens'
+};
+
+function readU16(bytes, off, little) { return new DataView(bytes.buffer, bytes.byteOffset + off, 2).getUint16(0, little); }
+function readU32(bytes, off, little) { return new DataView(bytes.buffer, bytes.byteOffset + off, 4).getUint32(0, little); }
+function tagName(tag) { return names[tag] || `0x${tag.toString(16).padStart(4, '0').toUpperCase()}`; }
+
+function stringValue(bytes, off, length) {
+  if (length < 0 || off + length > bytes.length) return '';
+  const raw = new TextDecoder('utf-8').decode(bytes.slice(off, off + length)).split('\0', 1)[0];
+  return raw.trim();
+}
+
+function valueString(tag, type, count, little, bytes, off) {
+  if (count === undefined || count < 0) count = 0;
+  const ts = ftypes[type] || 0;
+  const length = ts * count;
+  if (count === 0 || length < 0 || off + length > bytes.length) return '';
+
+  if (type === 3) return new DataView(bytes.buffer, bytes.byteOffset + off, 2).getUint16(0, little);
+  if (type === 4 || type === 8) return new DataView(bytes.buffer, bytes.byteOffset + off, 4).getUint32(0, little);
+  if (type === 11) return new DataView(bytes.buffer, bytes.byteOffset + off, 8).getDouble(0, little);
+  if (type === 1) return new DataView(bytes.buffer, bytes.byteOffset + off, 1).getUint8(0);
+  if (type === 7) return new TextDecoder('utf-8').decode(bytes.slice(off, off + length)).split('\0')[0].trim();
+
+  // Otherwise, show the raw value; ASCII surfaces as printable text.
+  return new TextDecoder('utf-8').decode(bytes.slice(off, off + length)).trim();
+}
+
+function readTiffFields(bytes, start, length) {
+  if (length < 8) return [];
+  const little = bytes[start] === 0x49 && bytes[start + 1] === 0x49;
+  if (!little && bytes[start] !== 0x4d || bytes[start] !== 0x4d || readU16(bytes, start + 2, little) !== 42) return [];
+  const offset = readU32(bytes, start + 4, little);
+  if (start + offset + 2 > bytes.length) return [];
+  const count = readU16(bytes, start + offset, little);
+  const fields = [];
+  if (count > bytes.length / 4) return [];
+  for (let i = 0; i < count; i++) {
+    const p = start + offset + 2 + i * 12;
+    const tag = readU16(bytes, p, little);
+    const type = readU16(bytes, p + 2, little);
+    const num = readU32(bytes, p + 4, little);
+
+    if (num !== 0 && p + 8 + 4 <= bytes.length) {
+      const external = readU32(bytes, p + 8, little);
+      const dataLength = (ftypes[type] || 0) * num;
+      if (dataLength <= 4) {
+        const value = valueString(tag, type, num, little, bytes, p + 8);
+        if (value) fields.push({ name: tagName(tag), value });
+        continue;
+      }
+      if (start + external + dataLength <= bytes.length && dataLength <= 8 * 1024) {
+        const value = valueString(tag, type, num, little, bytes, start + external);
+        if (value) fields.push({ name: tagName(tag), value });
+      }
+    }
+  }
+  return fields;
+}
+
+function checkpoint(bytes) { return bytes[0] === 0x89 && bytes[1] === 0x50; }
+function tiffInput(bytes) {
+  if (!checkpoint(bytes)) return readTiffFields(bytes, 0, bytes.length);
+  return [];
+}
+
+function pngFields(bytes) {
+  if (!checkpoint(bytes)) return [];
+  let offset = 8;
+  while (offset + 12 <= bytes.length) {
+    const len = readU32(bytes, offset, false);
+    if (offset + 12 + len > bytes.length) break;
+    if (bytes[offset + 4] === 0x65 && bytes[offset + 5] === 0x78 && bytes[offset + 6] === 0x69 && bytes[offset + 7] === 0x66) {
+      return readTiffFields(bytes, offset + 8, len);
+    }
+    offset += 12 + len;
+  }
+  return [];
+}
+
+function jpegField(bytes) {
+  if (bytes.length < 4 || bytes[0] !== 0xff || bytes[1] !== 0xd8) return [];
+  let offset = 2;
+  while (offset + 4 <= bytes.length) {
+    let i = offset;
+    while (bytes[i] === 0xff) i++;
+    if (bytes[i] === 0xe1 && i + 8 <= bytes.length) {
+      const len = readU16(bytes, i + 1, false);
+      const rawLength = Math.max(0, len - 2);
+      const rawOffset = i + 3;
+      if (i + 9 + rawLength <= bytes.length && rawOffset + rawLength <= bytes.length) {
+        const start = i + 9;
+        return readTiffFields(bytes, start, rawLength);
+      }
+    }
+    if (i + 1 + Math.max(2, readU16(bytes, i + 1, false)) <= bytes.length) offset = i + 1 + Math.max(2, readU16(bytes, i + 1, false));
+    else break;
+  }
+  return [];
+}
+
+function inspectImage(file) {
+  err.textContent = '';
+  result.classList.remove('result');
+  result.hidden = true;
+
+  const url = URL.createObjectURL(file);
+  const image = new Image();
+  image.onload = async () => {
+    preview.src = url;
+    preview.alt = `${file.name} preview`;
+    try {
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      let tagFields;
+      if (bytes[0] === 0x89 && bytes[1] === 0x50) tagFields = pngFields(bytes);
+      else if (bytes[0] === 0x49 || bytes[0] === 0x4d) tagFields = readTiffFields(bytes, 0, bytes.length);
+      else tagFields = jpegField(bytes);
+      fields = tagFields.filter(field => field.value);
+      if (tagFields.length === 0) {
+        summary.textContent = `${file.name} · ${bytes.length} bytes`;
+        err.textContent = 'No EXIF data was found in this file.';
+      } else {
+        summary.textContent = `${file.name} · ${bytes.length} bytes · ${fields.length} EXIF field${fields.length === 1 ? '' : 's'}`;
+      }
+      result.hidden = false;
+      filterBox.value = '';
+      renderFields();
+    } catch (error) {
+      err.textContent = `Could not inspect EXIF metadata: ${error.message}`;
+    }
+  };
+  image.onerror = () => {
+    err.textContent = 'Image preview is not available for this file.';
+  };
+  image.src = url;
+}
+
+function renderFields() {
+  const term = filterBox.value.trim().toLowerCase();
+  const entries = fields.filter(field => !term || `${field.name} ${field.value}`.toLowerCase().includes(term));
+  const view = kvList.querySelector('tbody');
+  view.replaceChildren();
+  for (const field of entries) {
+    const tr = document.createElement('tr');
+    const th = document.createElement('th');
+    const td = document.createElement('td');
+    th.textContent = field.name;
+    td.textContent = field.value;
+    tr.append(th, td);
+    view.appendChild(tr);
+  }
+  emptyState.hidden = entries.length > 0;
+  result.classList.add('result');
+}
+
+pick.addEventListener('change', () => { if (pick.files[0]) inspectImage(pick.files[0]); });
+drop.addEventListener('click', () => pick.click());
+drop.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick.click(); } });
+drop.addEventListener('dragover', e => { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; drop.classList.toggle('dragover'); });
+drop.addEventListener('dragleave', () => drop.classList.remove('dragover'));
+drop.addEventListener('drop', e => { e.preventDefault(); drop.classList.remove('dragover'); if (e.dataTransfer.files[0]) inspectImage(e.dataTransfer.files[0]); });
+window.addEventListener('paste', e => { if (e.clipboardData.files[0]) inspectImage(e.clipboardData.files[0]); });
+filterBox.addEventListener('input', renderFields);
+</script>
+</body>
+</html>
