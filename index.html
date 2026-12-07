@@ -7,46 +7,38 @@
   * { margin: 0; padding: 0; box-sizing: border-box; }
   body {
     font-family: system-ui, -apple-system, sans-serif;
-    background: #0f1117;
-    color: #e2e4ea;
+    background: #1d1d1d;
+    color: #c8c8c8;
     min-height: 100vh;
     display: flex;
     align-items: center;
     justify-content: center;
   }
   .container { max-width: 600px; padding: 2rem; text-align: center; }
-  h1 { font-size: 1.8rem; margin-bottom: 0.5rem; letter-spacing: -0.03em; color: #f0f0f5; }
-  .subtitle { color: #8b8fa3; margin-bottom: 2rem; font-size: 1rem; }
+  h1 { font-size: 1.8rem; margin-bottom: 0.5rem; letter-spacing: -0.03em; color: #eaeaea; }
+  .subtitle { color: #8e8f94; margin-bottom: 2rem; font-size: 1rem; }
   .tools-grid { display: flex; flex-direction: column; gap: 0.75rem; }
   .tool-card {
     display: flex; align-items: center; justify-content: space-between;
     padding: 1.25rem 1.5rem;
-    background: #1a1d27; border: 1px solid #2a2d3a;
-    border-radius: 10px;
+    background: #242424;
     text-decoration: none;
-    color: #e2e4ea;
+    color: #c8c8c8;
     transition: all 0.2s;
   }
-  .tool-card:hover {
-    background: #232634;
-    border-color: #e05b3a;
-    box-shadow: 0 0 12px rgba(224,91,58,0.25);
-    transform: translateY(-2px);
-  }
-  .tool-card .icon { font-size: 1.5rem; margin-right: 0.75rem; }
+  .tool-card:hover { background: #2e2e2e; box-shadow: 0 14px 30px rgba(0,0,0,0.45); transform: translateY(-1px); }
   .tool-card .title { font-size: 1.1rem; font-weight: 600; }
-  .tool-card .desc { font-size: 0.8rem; color: #8b8fa3; margin-top: 0.25rem; }
-  .tool-card .arrow { color: #8b8fa3; font-size: 1.2rem; transition: transform 0.2s; }
-  .tool-card:hover .arrow { color: #e05b3a; transform: translateX(4px); }
+  .tool-card .desc { font-size: 0.8rem; color: #8e8f94; margin-top: 0.25rem; }
+  .tool-card .arrow { color: #8e8f94; font-size: 1.2rem; transition: transform 0.2s; }
+  .tool-card:hover .arrow { color: #eaeaea; transform: translateX(4px); }
 </style>
 </head>
 <body>
 <div class="container">
-  <h1>🎨 img-tools</h1>
+  <h1>img-tools</h1>
   <p class="subtitle">Image processing utilities</p>
   <div class="tools-grid">
     <a class="tool-card" href="halftone_posterize.html">
-      <span class="icon">🔵</span>
       <span>
         <span class="title">Two-tone dot posterize</span>
         <span class="desc">Render input image as scaled dot two-tone output, with SVG option</span>
@@ -54,7 +46,6 @@
       <span class="arrow">→</span>
     </a>
     <a class="tool-card" href="watermark_tool.html">
-      <span class="icon">🖍️</span>
       <span>
         <span class="title">Watermark</span>
         <span class="desc">Text watermark and resolution limit based downscale</span>
@@ -62,7 +53,6 @@
       <span class="arrow">→</span>
     </a>
     <a class="tool-card" href="exif_viewer.html">
-      <span class="icon">🔎</span>
       <span>
         <span class="title">EXIF Viewer</span>
         <span class="desc">Inspect JPEG, PNG and TIFF EXIF data</span>
@@ -70,7 +60,6 @@
       <span class="arrow">→</span>
     </a>
     <a class="tool-card" href="convert_images.html">
-      <span class="icon">🔄</span>
       <span>
         <span class="title">Image Converter</span>
         <span class="desc">Convert PNG / JPEG / WebP / TIFF / BMP — carry metadata</span>
