@@ -7,195 +7,480 @@
 <style>
 :root { color-scheme: dark; }
 * { box-sizing: border-box; margin: 0; padding: 0; }
-body { background: #1d1d1d; color: #c8c8c8; font-family: system-ui, -apple-system, sans-serif; }
-.wrap { max-width: 1100px; margin: auto; padding: 1.25rem; }
-.top { display: flex; align-items: center; justify-content: space-between; gap: 1.4rem; }
-h1 { color: #eaeaea; letter-spacing: -.03em; font-size: 1.4rem; }
+body { background: #1d1d1d; color: #c8c8c8; font-family: system-ui, -apple-system, sans-serif; min-height: 100vh; }
+.container { max-width: 1400px; margin: 0 auto; padding: 1.25rem; }
+.tool-header { margin-bottom: 1rem; }
+h1 { font-size: 1.4rem; letter-spacing: -0.02em; color: #eaeaea; }
 p { color: #8e8f94; }
-.button { display: inline-block; color: #d5d5d5; border: 1px solid rgba(234,234,234,.75); background: #353535; text-decoration: none; border-radius: 0; padding: .6rem .85rem; font-weight: 650; cursor: pointer; white-space: nowrap; }
 #pick { display: none; }
-#drop { box-sizing: border-box; border: 1.5px dashed #2d2d2d; border-radius: 0; min-height: 5rem; margin-top: 1rem; text-align: center; background: #242424; cursor: pointer; }
-#drop b { color: #eaeaea; }
-#drop p { color: #8e8f94; margin: .25rem 0 0; }
-#drop:hover, #drop:focus { border-color: #eaeaea; }
-#error { min-height: 1.5rem; margin-top: .45rem; color: #ff8b7d; font-size: .85rem; }
-.result { display: grid; grid-template-columns: minmax(170px, 205px) 1fr; gap: 1rem; margin-top: 1.15rem; }
-.panel { background: #242424; overflow: hidden; box-shadow: 0 18px 36px rgba(0,0,0,0.42); }
-.panel h2 { background: #202020; color: #8e8f94; letter-spacing: .08em; font-size: .68rem; padding: .6rem .75rem; }
-.thumb { margin: 0; max-width: 100%; object-fit: contain; max-height: 360px; background: #202020; border-radius: 0; }
-.summary { padding: .8rem .95rem; color: #8e8f94; font-size: .74rem; }
-.toolbar { display: flex; gap: .65rem; align-items: center; padding: .45rem; }
-.fields { overflow: auto; }
-.fields table { width: 100%; width: 100%; border-collapse: collapse; table-layout: fixed; }
-.fields th, .fields td { color: #a1a1a1; font-size: .76rem; line-height: 1.42; padding: .45rem .6rem; vertical-align: top; text-align: left; border-bottom: 1px solid #303030; }
+.drop-zone {
+  width: 100%; max-width: 100%; min-height: 11rem;
+  border: 2px dashed #3d3d3d; border-radius: 0;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  cursor: pointer; transition: border-color 0.2s; text-align: center; padding: 1rem 1.25rem;
+  background: #242424;
+}
+.drop-zone:hover, .drop-zone:focus { border-color: #eaeaea; outline: none; }
+.drop-zone:focus { box-shadow: 0 0 0 3px rgba(234,234,234,.25); }
+.drop-zone p { color: #8e8f94; font-size: 0.85rem; margin-top: .5rem; line-height: 1.45; }
+.drop-zone svg { color: #8e8f94; margin-bottom: .5rem; }
+.drop-zone.drag-over { border-color: #eaeaea; background: #2e2e2e; }
+#err { min-height: 1.5rem; margin: .45rem 0 .75rem; color: #ff8b7d; font-size: .85rem; }
+.result { display: grid; grid-template-columns: minmax(240px, 310px) minmax(0, 1fr); gap: 1rem; }
+.preview-box, .fields-panel { background: #242424; overflow: hidden; display: flex; flex-direction: column; box-shadow: 0 18px 36px rgba(0,0,0,0.42); }
+.preview-box > h3, .fields-panel > h3 {
+  display: flex; justify-content: space-between; align-items: center; gap: .75rem;
+  color: #8e8f94; text-transform: uppercase; letter-spacing: .08em; font-size: .68rem; padding: .6rem 1rem 0.4rem;
+  background: #202020;
+}
+.preview-box .content, .fields-panel .content { flex: 1; display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; padding: 1rem; min-height: 180px; }
+.preview-placeholder { width: 100%; min-height: 240px; background: #202020; }
+.thumb { position: sticky; top: .5rem; max-width: 100%; max-height: 360px; object-fit: contain; background: #202020; border-radius: 0; display: none; }
+.thumb:not([hidden]) { display: block; }
+.summary { margin-top: .8rem; color: #8e8f94; font-size: .74rem; }
+#filterBox { flex: 0 1 220px; min-width: 0; width: 220px; background: #353535; border: 1px solid #434343; padding: .5rem .7rem; color: #c8c8c8; font-size: .8rem; }
+#filterBox:focus { outline: none; border-color: #eaeaea; }
+.fields { width: 100%; }
+.fields table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+.fields th, .fields td { border-bottom: 1px solid #303030; color: #a1a1a1; padding: .45rem .6rem; font-size: .76rem; line-height: 1.42; vertical-align: top; text-align: left; }
 .fields th { width: 32%; color: #8e8f94; }
-.fields td { color: #d7d7d7; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; overflow-wrap: anywhere; }
-.empty { padding: .8rem; color: #8e8f94; font-size: .85rem; }
-@media (max-width: 720px) { .meta { grid-template-columns: 1fr; } .top { align-items: center; } }
+.fields td { color: #d7d7d7; font-size: .76rem; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; overflow-wrap: anywhere; }
+.empty { padding: .8rem; color: #8e8f94; }
+@media (max-width: 720px) { .result { grid-template-columns: 1fr; } }
 </style>
 </head>
 <body>
-<main class="wrap">
-  <div class="top">
-    <h1>EXIF Viewer</h1>
-    <label class="button" for="pick">Choose image</label><input id="pick" type="file" accept="image/jpeg,image/tiff,image/x-tiff,image/png,image/jp2,application/octet-stream">
-  </div>
-  <div id="drop" tabindex="0" role="button" aria-label="Choose, drop or open an image"><b>Drop an image here</b></div><p id="err"></p>
+<main class="container">
+  <div class="tool-header"><h1>EXIF Viewer</h1></div>
+  <input id="pick" type="file" accept="image/jpeg,image/tiff,image/x-tiff,image/png,image/jp2,application/octet-stream" hidden>
+  <div id="drop" class="drop-zone" tabindex="0" role="button" aria-label="Choose, drop or open an image"><svg width="52" height="52" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg><p>Drop an image here or click to upload</p></div><p id="err"></p>
   <section class="result" id="result" aria-live="polite">
-    <div class="panel">
-      <h2>Preview</h2>
-      <img id="preview" class="thumb" alt="Image preview">
-      <div id="summary" class="summary"></div>
-    </div>
-    <div class="panel">
-      <h2>EXIF fields</h2>
-      <div class="toolbar"><input id="filterBox" type="search" placeholder="Filter fields…" aria-label="Filter fields"></div>
-      <div class="fields">
-        <table id="kvList" aria-label="EXIF fields"><tbody></tbody></table>
-        <div id="emptyState" class="empty" hidden>No EXIF fields were found.</div>
+    <div class="preview-box">
+      <h3>Preview</h3>
+      <div class="content">
+        <img id="preview" class="thumb" alt="Image preview" hidden>
+        <div id="previewPlaceholder" class="preview-placeholder" aria-hidden="true"></div>
+        <div id="summary" class="summary"></div>
       </div>
+    </div>
+    <div class="fields-panel">
+      <h3>EXIF fields <input id="filterBox" type="search" placeholder="Filter fields…" aria-label="Filter fields"></h3>
+      <div class="content"><div class="fields">
+        <table id="kvList" aria-label="EXIF fields"><tbody></tbody></table>
+        <div id="emptyState" class="empty">No EXIF fields were found.</div>
+      </div></div>
     </div>
   </section>
 </main>
 <script>
 'use strict';
 
+/*
+ * Inline excerpt from https://raw.githubusercontent.com/exif-js/exif-js/refs/heads/master/exif.js
+ * MIT License (c) 2015-2017, Adobe Systems Incorporated (https://opensource.adobe.com/)
+ *
+ * It contains the parser and tag maps needed for a full EXIF dump. The saved
+ * and image-display helpers from exif.js are deliberately not included.
+ */
+var EXIF = (function () {
+    var debug = false;
+    var exifTags = {
+        0x9000: 'ExifVersion', 0xA000: 'FlashpixVersion', 0xA001: 'ColorSpace',
+        0xA002: 'PixelXDimension', 0xA003: 'PixelYDimension', 0x9101: 'ComponentsConfiguration',
+        0x9102: 'CompressedBitsPerPixel', 0x927C: 'MakerNote', 0x9286: 'UserComment',
+        0xA004: 'RelatedSoundFile', 0x9003: 'DateTimeOriginal', 0x9004: 'DateTimeDigitized',
+        0x9290: 'SubsecTime', 0x9291: 'SubsecTimeOriginal', 0x9292: 'SubsecTimeDigitized',
+        0x829A: 'ExposureTime', 0x829D: 'FNumber', 0x8822: 'ExposureProgram', 0x8824: 'SpectralSensitivity',
+        0x8827: 'ISOSpeedRatings', 0x8828: 'OECF', 0x9201: 'ShutterSpeedValue', 0x9202: 'ApertureValue',
+        0x9203: 'BrightnessValue', 0x9204: 'ExposureBias', 0x9205: 'MaxApertureValue',
+        0x9206: 'SubjectDistance', 0x9207: 'MeteringMode', 0x9208: 'LightSource', 0x9209: 'Flash',
+        0x9214: 'SubjectArea', 0x920A: 'FocalLength', 0xA20B: 'FlashEnergy',
+        0xA20C: 'SpatialFrequencyResponse', 0xA20E: 'FocalPlaneXResolution',
+        0xA20F: 'FocalPlaneYResolution', 0xA210: 'FocalPlaneResolutionUnit',
+        0xA214: 'SubjectLocation', 0xA215: 'ExposureIndex', 0xA217: 'SensingMethod',
+        0xA300: 'FileSource', 0xA301: 'SceneType', 0xA302: 'CFAPattern',
+        0xA401: 'CustomRendered', 0xA402: 'ExposureMode', 0xA403: 'WhiteBalance',
+        0xA404: 'DigitalZoomRation', 0xA405: 'FocalLengthIn35mmFilm',
+        0xA406: 'SceneCaptureType', 0xA407: 'GainControl', 0xA408: 'Contrast',
+        0xA409: 'Saturation', 0xA40A: 'Sharpness', 0xA40B: 'DeviceSettingDescription',
+        0xA40C: 'SubjectDistanceRange', 0xA005: 'InteroperabilityIFDPointer',
+        0xA420: 'ImageUniqueID'
+    };
+    var tiffTags = {
+        0x0100: 'ImageWidth', 0x0101: 'ImageHeight', 0x8769: 'ExifIFDPointer',
+        0x8825: 'GPSInfoIFDPointer', 0xA005: 'InteroperabilityIFDPointer',
+        0x0102: 'BitsPerSample', 0x0103: 'Compression', 0x0106: 'PhotometricInterpretation',
+        0x0112: 'Orientation', 0x0115: 'SamplesPerPixel', 0x011C: 'PlanarConfiguration',
+        0x0212: 'YCbCrSubSampling', 0x0213: 'YCbCrPositioning',
+        0x011A: 'XResolution', 0x011B: 'YResolution', 0x0128: 'ResolutionUnit',
+        0x0111: 'StripOffsets', 0x0116: 'RowsPerStrip', 0x0117: 'StripByteCounts',
+        0x0201: 'JPEGInterchangeFormat', 0x0202: 'JPEGInterchangeFormatLength',
+        0x012D: 'TransferFunction', 0x013E: 'WhitePoint', 0x013F: 'PrimaryChromaticities',
+        0x0211: 'YCbCrCoefficients', 0x0214: 'ReferenceBlackWhite',
+        0x0132: 'DateTime', 0x010E: 'ImageDescription', 0x010F: 'Make',
+        0x0110: 'Model', 0x0131: 'Software', 0x013B: 'Artist', 0x8298: 'Copyright'
+    };
+    var gpsTags = {
+        0x0000: 'GPSVersionID', 0x0001: 'GPSLatitudeRef', 0x0002: 'GPSLatitude',
+        0x0003: 'GPSLongitudeRef', 0x0004: 'GPSLongitude', 0x0005: 'GPSAltitudeRef',
+        0x0006: 'GPSAltitude', 0x0007: 'GPSTimeStamp', 0x0008: 'GPSSatellites',
+        0x0009: 'GPSStatus', 0x000A: 'GPSMeasureMode', 0x000B: 'GPSDOP',
+        0x000C: 'GPSSpeedRef', 0x000D: 'GPSSpeed', 0x000E: 'GPSTrackRef',
+        0x000F: 'GPSTrack', 0x0010: 'GPSImgDirectionRef', 0x0011: 'GPSImgDirection',
+        0x0012: 'GPSMapDatum', 0x0013: 'GPSDestLatitudeRef', 0x0014: 'GPSDestLatitude',
+        0x0015: 'GPSDestLongitudeRef', 0x0016: 'GPSDestLongitude',
+        0x0017: 'GPSDestBearingRef', 0x0018: 'GPSDestBearing',
+        0x0019: 'GPSDestDistanceRef', 0x001A: 'GPSDestDistance',
+        0x001B: 'GPSProcessingMethod', 0x001C: 'GPSAreaInformation',
+        0x001D: 'GPSDateStamp', 0x001E: 'GPSDifferential'
+    };
+    var stringValues = {
+        ExposureProgram: {
+            0: 'Not defined', 1: 'Manual', 2: 'Normal program', 3: 'Aperture priority',
+            4: 'Shutter priority', 5: 'Creative program', 6: 'Action program',
+            7: 'Portrait mode', 8: 'Landscape mode'
+        },
+        MeteringMode: {
+            0: 'Unknown', 1: 'Average', 2: 'CenterWeightedAverage', 3: 'Spot',
+            4: 'MultiSpot', 5: 'Pattern', 6: 'Partial', 255: 'Other'
+        },
+        LightSource: {
+            0: 'Unknown', 1: 'Daylight', 2: 'Fluorescent',
+            3: 'Tungsten (incandescent light)', 4: 'Flash',
+            9: 'Fine weather', 10: 'Cloudy weather', 11: 'Shade',
+            12: 'Daylight fluorescent (D 5700 - 7100K)',
+            13: 'Day white fluorescent (N 4600 - 5400K)',
+            14: 'Cool white fluorescent (W 3900 - 4500K)',
+            15: 'White fluorescent (WW 3200 - 3700K)',
+            17: 'Standard light A', 18: 'Standard light B', 19: 'Standard light C',
+            20: 'D55', 21: 'D65', 22: 'D75', 23: 'D50', 24: 'ISO studio tungsten',
+            255: 'Other'
+        },
+        Flash: {
+            0x0000: 'Flash did not fire', 0x0001: 'Flash fired',
+            0x0005: 'Strobe return light not detected', 0x0007: 'Strobe return light detected',
+            0x0009: 'Flash fired, compulsory flash mode',
+            0x000D: 'Flash fired, compulsory flash mode, return light not detected',
+            0x000F: 'Flash fired, compulsory flash mode, return light detected',
+            0x0010: 'Flash did not fire, compulsory flash mode',
+            0x0018: 'Flash did not fire, auto mode', 0x0019: 'Flash fired, auto mode',
+            0x001D: 'Flash fired, auto mode, return light not detected',
+            0x001F: 'Flash fired, auto mode, return light detected', 0x0020: 'No flash function',
+            0x0041: 'Flash fired, red-eye reduction mode',
+            0x0045: 'Flash fired, red-eye reduction mode, return light not detected',
+            0x0047: 'Flash fired, red-eye reduction mode, return light detected',
+            0x0049: 'Flash fired, compulsory flash mode, red-eye reduction mode',
+            0x004D: 'Flash fired, compulsory flash mode, red-eye reduction mode, return light not detected',
+            0x004F: 'Flash fired, compulsory flash mode, red-eye reduction mode, return light detected',
+            0x0059: 'Flash fired, auto mode, red-eye reduction mode',
+            0x005D: 'Flash fired, auto mode, return light not detected, red-eye reduction mode',
+            0x005F: 'Flash fired, auto mode, return light detected, red-eye reduction mode'
+        },
+        SensingMethod: {
+            1: 'Not defined', 2: 'One-chip color area sensor',
+            3: 'Two-chip color area sensor', 4: 'Three-chip color area sensor',
+            5: 'Color sequential area sensor', 7: 'Trilinear sensor',
+            8: 'Color sequential linear sensor'
+        },
+        SceneCaptureType: { 0: 'Standard', 1: 'Landscape', 2: 'Portrait', 3: 'Night scene' },
+        SceneType: { 1: 'Directly photographed' },
+        CustomRendered: { 0: 'Normal process', 1: 'Custom process' },
+        WhiteBalance: { 0: 'Auto white balance', 1: 'Manual white balance' },
+        GainControl: { 0: 'None', 1: 'Low gain up', 2: 'High gain up', 3: 'Low gain down', 4: 'High gain down' },
+        Contrast: { 0: 'Normal', 1: 'Soft', 2: 'Hard' },
+        Saturation: { 0: 'Normal', 1: 'Low saturation', 2: 'High saturation' },
+        Sharpness: { 0: 'Normal', 1: 'Soft', 2: 'Hard' },
+        SubjectDistanceRange: { 0: 'Unknown', 1: 'Macro', 2: 'Close view', 3: 'Distant view' },
+        FileSource: { 3: 'DSC' },
+        Components: { 0: '', 1: 'Y', 2: 'Cb', 3: 'Cr', 4: 'R', 5: 'G', 6: 'B' }
+    };
+    function readString(buffer, start, length) {
+        var outstr = '';
+        for (var n = start; n < start + length; n++)
+            outstr += String.fromCharCode(buffer.getUint8(n));
+        return outstr;
+    }
+    function readTags(file, tiffStart, dirStart, strings, bigEnd) {
+        var entries = file.getUint16(dirStart, !bigEnd),
+            tags = {}, entryOffset, tag, i;
+        for (i = 0; i < entries; i++) {
+            entryOffset = dirStart + i * 12 + 2;
+            tag = strings[file.getUint16(entryOffset, !bigEnd)];
+            if (!tag && debug) console.log('Unknown tag: ' + file.getUint16(entryOffset, !bigEnd));
+            var value = readTagValue(file, entryOffset, tiffStart, dirStart, bigEnd);
+            if (value !== undefined) tags[tag || '0x' + file.getUint16(entryOffset).toString(16).toUpperCase()] = value;
+        }
+        return tags;
+    }
+    function readTagValue(file, entryOffset, tiffStart, dirStart, bigEnd) {
+        var type = file.getUint16(entryOffset + 2, !bigEnd),
+            numValues = file.getUint32(entryOffset + 4, !bigEnd),
+            valueOffset = file.getUint32(entryOffset + 8, !bigEnd) + tiffStart,
+            offset,
+            vals, val, n,
+            numerator, denominator;
+        switch (type) {
+            case 1:
+            case 7:
+                if (numValues === 1) return file.getUint8(entryOffset + 8, !bigEnd);
+                offset = numValues > 4 ? valueOffset : entryOffset + 8;
+                vals = [];
+                for (n = 0; n < numValues; n++) vals[n] = file.getUint8(offset + n, !bigEnd);
+                return vals;
+            case 2:
+                offset = numValues > 4 ? valueOffset : entryOffset + 8;
+                return readString(file, offset, numValues - 1);
+            case 3:
+                if (numValues === 1) return file.getUint16(entryOffset + 8, !bigEnd);
+                offset = numValues > 2 ? valueOffset : entryOffset + 8;
+                vals = [];
+                for (n = 0; n < numValues; n++) vals[n] = file.getUint16(offset + 2 * n, !bigEnd);
+                return vals;
+            case 4:
+                if (numValues === 1) return file.getUint32(entryOffset + 8, !bigEnd);
+                vals = [];
+                for (n = 0; n < numValues; n++) vals[n] = file.getUint32(valueOffset + 4 * n, !bigEnd);
+                return vals;
+            case 5:
+                if (numValues === 1) {
+                    numerator = file.getUint32(valueOffset, !bigEnd);
+                    denominator = file.getUint32(valueOffset + 4, !bigEnd);
+                    val = new Number(numerator / denominator);
+                    val.numerator = numerator;
+                    val.denominator = denominator;
+                    return val;
+                }
+                vals = [];
+                for (n = 0; n < numValues; n++) {
+                    numerator = file.getUint32(valueOffset + 8 * n, !bigEnd);
+                    denominator = file.getUint32(valueOffset + 4 + 8 * n, !bigEnd);
+                    vals[n] = new Number(numerator / denominator);
+                    vals[n].numerator = numerator;
+                    vals[n].denominator = denominator;
+                }
+                return vals;
+            case 9:
+                if (numValues === 1) return file.getInt32(entryOffset + 8, !bigEnd);
+                vals = [];
+                for (n = 0; n < numValues; n++) vals[n] = file.getInt32(valueOffset + 4 * n, !bigEnd);
+                return vals;
+            case 10:
+                if (numValues === 1) return file.getInt32(valueOffset, !bigEnd) / file.getInt32(valueOffset + 4, !bigEnd);
+                vals = [];
+                for (n = 0; n < numValues; n++) vals[n] = file.getInt32(valueOffset + 8 * n, !bigEnd) / file.getInt32(valueOffset + 4 + 8 * n, !bigEnd);
+                return vals;
+        }
+    }
+
+    function readEXIFData(file, start) {
+        if (readString(file, start, 4) != 'Exif')
+            return false;
+        var bigEnd,
+            tags, tag,
+            exifData, gpsData,
+            tiffOffset = start + 6;
+        // Test for TIFF validity and endianness
+        if (file.getUint16(tiffOffset) == 0x4949) {
+            bigEnd = false;
+        } else if (file.getUint16(tiffOffset) == 0x4D4D) {
+            bigEnd = true;
+        } else
+            return false;
+        if (file.getUint16(tiffOffset + 2, !bigEnd) != 0x002A) return false;
+        var firstIFDOffset = file.getUint32(tiffOffset + 4, !bigEnd);
+        if (firstIFDOffset < 8) return false;
+        tags = readTags(file, tiffOffset, tiffOffset + firstIFDOffset, tiffTags, bigEnd);
+        if (tags.ExifIFDPointer) {
+            exifData = readTags(file, tiffOffset, tiffOffset + tags.ExifIFDPointer, exifTags, bigEnd);
+            for (tag in exifData) {
+                switch (tag) {
+                case 'LightSource':
+                case 'Flash':
+                case 'MeteringMode':
+                case 'ExposureProgram':
+                case 'SensingMethod':
+                case 'SceneCaptureType':
+                case 'SceneType':
+                case 'CustomRendered':
+                case 'WhiteBalance':
+                case 'GainControl':
+                case 'Contrast':
+                case 'Saturation':
+                case 'Sharpness':
+                case 'SubjectDistanceRange':
+                case 'FileSource':
+                    if (stringValues[tag] && stringValues[tag][exifData[tag]] !== undefined) {
+                        exifData[tag] = stringValues[tag][exifData[tag]];
+                    }
+                    break;
+                case 'ExifVersion':
+                case 'FlashpixVersion':
+                    exifData[tag] = String.fromCharCode(exifData[tag][0], exifData[tag][1], exifData[tag][2], exifData[tag][3]);
+                    break;
+                case 'ComponentsConfiguration':
+                    exifData[tag] =
+                        stringValues.Components[exifData[tag][0]] +
+                        stringValues.Components[exifData[tag][1]] +
+                        stringValues.Components[exifData[tag][2]] +
+                        stringValues.Components[exifData[tag][3]];
+                    break;
+                }
+                tags[tag] = exifData[tag];
+            }
+        }
+        if (tags.GPSInfoIFDPointer) {
+            gpsData = readTags(file, tiffOffset, tiffOffset + tags.GPSInfoIFDPointer, gpsTags, bigEnd);
+            for (tag in gpsData) {
+                if (tag === 'GPSVersionID') {
+                    gpsData[tag] = gpsData[tag][0] + '.' + gpsData[tag][1] + '.' + gpsData[tag][2] + '.' + gpsData[tag][3];
+                }
+                tags[tag] = gpsData[tag];
+            }
+        }
+        return tags;
+    }
+
+    function findEXIFinJPEG(bytes) {
+        var dataView = new DataView(bytes);
+        if (debug) console.log('Got file of length ' + bytes.byteLength);
+        if ((dataView.getUint8(0) != 0xFF || dataView.getUint8(1) != 0xD8)) return false;
+        var offset = 2,
+            length = bytes.byteLength,
+            marker;
+        while (offset < length) {
+            if (dataView.getUint8(offset) != 0xFF) return false;
+            marker = dataView.getUint8(offset + 1);
+            if (marker == 225) {
+                var exifStart = offset + 4;
+                if (debug) console.log('Found 0xFFE1 marker');
+                return readEXIFData(dataView, exifStart);
+            }
+            offset += 2 + dataView.getUint16(offset + 2);
+        }
+        return false;
+    }
+
+    function findPNGPEXIF(bytes) {
+        var dataView = new DataView(bytes),
+            len;
+        if (dataView.getUint8(0) != 0x89 || dataView.getUint8(1) != 0x50) return false;
+        var offset = 8;
+        while (offset + 12 <= bytes.byteLength) {
+            len = dataView.getUint32(offset, false);
+            if (offset + 12 + len > bytes.byteLength) break;
+            if (dataView.getUint8(offset + 4) == 0x65 && dataView.getUint8(offset + 5) == 0x58 &&
+                dataView.getUint8(offset + 6) == 0x49 && dataView.getUint8(offset + 7) == 0x46) {
+                var chunk = new Uint8Array(bytes.slice(offset + 8, offset + 8 + len)).buffer;
+                return readDirectTIFF(chunk);
+            }
+            offset += 12 + len;
+        }
+        return false;
+    }
+
+    function readExifChunk(chunk) {
+        var dataView = new DataView(chunk);
+        if (dataView.getUint8(0) != 0x49 && dataView.getUint8(0) != 0x4d && dataView.getUint8(0) != 0x4d)
+            return false;
+        if (dataView.getUint16(0, true) == 0x4949 || dataView.getUint16(0, true) == 0x4d4d) {
+            // TIFF chunk format used in PNG/TIFF (4 bytes header + IFD)
+            var start = 0;
+            return readEXIFData(dataView, start);
+        }
+        return false;
+    }
+
+    function readDirectTIFF(bytes) {
+        var dataView = new DataView(bytes), bigEnd;
+        var tiffStart = dataView.getUint16(0) == 0x4949 ? 0 : (dataView.getUint16(0) == 0x4d4d ? 0 : -1);
+        if (tiffStart < 0) return false;
+        if (dataView.getUint16(2, dataView.getUint16(0) == 0x4949) != 0x002A) return false;
+        bigEnd = dataView.getUint16(0) == 0x4d4d;
+        var firstIFDOffset = dataView.getUint32(4, !bigEnd), tags, tag, exifData, gpsData;
+        tags = readTags(dataView, tiffStart, firstIFDOffset, tiffTags, bigEnd);
+        if (tags.ExifIFDPointer) {
+            exifData = readTags(dataView, tiffStart, tags.ExifIFDPointer, exifTags, bigEnd);
+            for (tag in exifData) {
+                switch (tag) {
+                case 'LightSource':
+                case 'Flash':
+                case 'MeteringMode':
+                case 'ExposureProgram':
+                case 'SensingMethod':
+                case 'SceneCaptureType':
+                case 'SceneType':
+                case 'CustomRendered':
+                case 'WhiteBalance':
+                case 'GainControl':
+                case 'Contrast':
+                case 'Saturation':
+                case 'Sharpness':
+                case 'SubjectDistanceRange':
+                case 'FileSource':
+                    if (stringValues[tag] && stringValues[tag][exifData[tag]] !== undefined) exifData[tag] = stringValues[tag][exifData[tag]];
+                    break;
+                case 'ExifVersion':
+                case 'FlashpixVersion':
+                    exifData[tag] = String.fromCharCode(exifData[tag][0], exifData[tag][1], exifData[tag][2], exifData[tag][3]);
+                    break;
+                case 'ComponentsConfiguration':
+                    exifData[tag] = stringValues.Components[exifData[tag][0]] + stringValues.Components[exifData[tag][1]] + stringValues.Components[exifData[tag][2]] + stringValues.Components[exifData[tag][3]];
+                    break;
+                }
+                tags[tag] = exifData[tag];
+            }
+        }
+        if (tags.GPSInfoIFDPointer) {
+            gpsData = readTags(dataView, tiffStart, tags.GPSInfoIFDPointer, gpsTags, bigEnd);
+            for (tag in gpsData) {
+                if (tag === 'GPSVersionID') gpsData[tag] = gpsData[tag][0] + '.' + gpsData[tag][1] + '.' + gpsData[tag][2] + '.' + gpsData[tag][3];
+                tags[tag] = gpsData[tag];
+            }
+        }
+        return tags;
+    }
+
+    return {
+        readFromBinaryFile: function (file) {
+            var dataView = new DataView(file);
+            if (dataView.getUint8(0) == 0xff && dataView.getUint8(1) == 0xd8) {
+                try { return findEXIFinJPEG(file) || { }; } catch (e) { return {}; }
+            }
+            if (dataView.getUint8(0) == 0x89 && dataView.getUint8(1) == 0x50) {
+                try { return findPNGPEXIF(file) || readDirectTIFF(file) || { }; } catch (e) { return {}; }
+            }
+            try { return readDirectTIFF(file) || { }; } catch (e) { return {}; }
+        }
+    };
+})();
+
 const $ = id => document.getElementById(id);
-const pick = $('pick'), drop = $('drop'), result = $('result'), preview = $('preview'), summary = $('summary'), err = $('err'), filterBox = $('filterBox'), kvList = $('kvList'), emptyState = $('emptyState');
+const drop = $('drop'), preview = $('preview'), previewPlaceholder = $('previewPlaceholder'), result = $('result'), summary = $('summary'), err = $('err'), filterBox = $('filterBox'), kvList = $('kvList'), emptyState = $('emptyState');
 let fields = [];
-
-const ftypes = { 1: 1, 2: 1, 3: 2, 4: 4, 5: 8, 6: 2, 7: 1, 8: 4, 9: 4, 10: 8, 11: 8, 12: 8 };
-const names = {
-  0x010c: 'Image Description',
-  0x010e: 'Document Name',
-  0x010f: 'Make', 0x0110: 'Model',
-  0x011b: 'Image Width', 0x011c: 'Image Height',
-  0x0131: 'Copyright', 0x0132: 'Date Time', 0x0138: 'Artist', 0x011b: 'Image Width',
-  0x013e: 'Digitized',
-  0x8868: 'Lens'
-};
-
-function readU16(bytes, off, little) { return new DataView(bytes.buffer, bytes.byteOffset + off, 2).getUint16(0, little); }
-function readU32(bytes, off, little) { return new DataView(bytes.buffer, bytes.byteOffset + off, 4).getUint32(0, little); }
-function tagName(tag) { return names[tag] || `0x${tag.toString(16).padStart(4, '0').toUpperCase()}`; }
-
-function stringValue(bytes, off, length) {
-  if (length < 0 || off + length > bytes.length) return '';
-  const raw = new TextDecoder('utf-8').decode(bytes.slice(off, off + length)).split('\0', 1)[0];
-  return raw.trim();
-}
-
-function valueString(tag, type, count, little, bytes, off) {
-  if (count === undefined || count < 0) count = 0;
-  const ts = ftypes[type] || 0;
-  const length = ts * count;
-  if (count === 0 || length < 0 || off + length > bytes.length) return '';
-
-  if (type === 3) return new DataView(bytes.buffer, bytes.byteOffset + off, 2).getUint16(0, little);
-  if (type === 4 || type === 8) return new DataView(bytes.buffer, bytes.byteOffset + off, 4).getUint32(0, little);
-  if (type === 11) return new DataView(bytes.buffer, bytes.byteOffset + off, 8).getDouble(0, little);
-  if (type === 1) return new DataView(bytes.buffer, bytes.byteOffset + off, 1).getUint8(0);
-  if (type === 7) return new TextDecoder('utf-8').decode(bytes.slice(off, off + length)).split('\0')[0].trim();
-
-  // Otherwise, show the raw value; ASCII surfaces as printable text.
-  return new TextDecoder('utf-8').decode(bytes.slice(off, off + length)).trim();
-}
-
-function readTiffFields(bytes, start, length) {
-  if (length < 8) return [];
-  const little = bytes[start] === 0x49 && bytes[start + 1] === 0x49;
-  if (!little && bytes[start] !== 0x4d || bytes[start] !== 0x4d || readU16(bytes, start + 2, little) !== 42) return [];
-  const offset = readU32(bytes, start + 4, little);
-  if (start + offset + 2 > bytes.length) return [];
-  const count = readU16(bytes, start + offset, little);
-  const fields = [];
-  if (count > bytes.length / 4) return [];
-  for (let i = 0; i < count; i++) {
-    const p = start + offset + 2 + i * 12;
-    const tag = readU16(bytes, p, little);
-    const type = readU16(bytes, p + 2, little);
-    const num = readU32(bytes, p + 4, little);
-
-    if (num !== 0 && p + 8 + 4 <= bytes.length) {
-      const external = readU32(bytes, p + 8, little);
-      const dataLength = (ftypes[type] || 0) * num;
-      if (dataLength <= 4) {
-        const value = valueString(tag, type, num, little, bytes, p + 8);
-        if (value) fields.push({ name: tagName(tag), value });
-        continue;
-      }
-      if (start + external + dataLength <= bytes.length && dataLength <= 8 * 1024) {
-        const value = valueString(tag, type, num, little, bytes, start + external);
-        if (value) fields.push({ name: tagName(tag), value });
-      }
-    }
-  }
-  return fields;
-}
-
-function checkpoint(bytes) { return bytes[0] === 0x89 && bytes[1] === 0x50; }
-function tiffInput(bytes) {
-  if (!checkpoint(bytes)) return readTiffFields(bytes, 0, bytes.length);
-  return [];
-}
-
-function pngFields(bytes) {
-  if (!checkpoint(bytes)) return [];
-  let offset = 8;
-  while (offset + 12 <= bytes.length) {
-    const len = readU32(bytes, offset, false);
-    if (offset + 12 + len > bytes.length) break;
-    if (bytes[offset + 4] === 0x65 && bytes[offset + 5] === 0x78 && bytes[offset + 6] === 0x69 && bytes[offset + 7] === 0x66) {
-      return readTiffFields(bytes, offset + 8, len);
-    }
-    offset += 12 + len;
-  }
-  return [];
-}
-
-function jpegField(bytes) {
-  if (bytes.length < 4 || bytes[0] !== 0xff || bytes[1] !== 0xd8) return [];
-  let offset = 2;
-  while (offset + 4 <= bytes.length) {
-    let i = offset;
-    while (bytes[i] === 0xff) i++;
-    if (bytes[i] === 0xe1 && i + 8 <= bytes.length) {
-      const len = readU16(bytes, i + 1, false);
-      const rawLength = Math.max(0, len - 2);
-      const rawOffset = i + 3;
-      if (i + 9 + rawLength <= bytes.length && rawOffset + rawLength <= bytes.length) {
-        const start = i + 9;
-        return readTiffFields(bytes, start, rawLength);
-      }
-    }
-    if (i + 1 + Math.max(2, readU16(bytes, i + 1, false)) <= bytes.length) offset = i + 1 + Math.max(2, readU16(bytes, i + 1, false));
-    else break;
-  }
-  return [];
-}
 
 function inspectImage(file) {
   err.textContent = '';
-  result.classList.remove('result');
-  result.hidden = true;
-
+  result.hidden = false;
+  if (preview.src.startsWith('blob:')) URL.revokeObjectURL(preview.src);
   const url = URL.createObjectURL(file);
   const image = new Image();
   image.onload = async () => {
     preview.src = url;
     preview.alt = `${file.name} preview`;
+    preview.hidden = false;
+    previewPlaceholder.hidden = true;
     try {
-      const bytes = new Uint8Array(await file.arrayBuffer());
-      let tagFields;
-      if (bytes[0] === 0x89 && bytes[1] === 0x50) tagFields = pngFields(bytes);
-      else if (bytes[0] === 0x49 || bytes[0] === 0x4d) tagFields = readTiffFields(bytes, 0, bytes.length);
-      else tagFields = jpegField(bytes);
-      fields = tagFields.filter(field => field.value);
-      if (tagFields.length === 0) {
-        summary.textContent = `${file.name} · ${bytes.length} bytes`;
+      const bytes = await file.arrayBuffer();
+      const rawFields = EXIF.readFromBinaryFile(bytes);
+      fields = Object.entries(rawFields)
+        .filter(([, value]) => value !== undefined)
+        .map(([name, value]) => ({ name, value: typeof value === 'number' && Number.isFinite(value) ? value : formatValue(value, name) }))
+        .filter(field => field.name !== 'thumbnail' && field.value !== '');
+      if (fields.length === 0) {
+        summary.textContent = `${file.name} · ${bytes.byteLength} bytes`;
         err.textContent = 'No EXIF data was found in this file.';
       } else {
-        summary.textContent = `${file.name} · ${bytes.length} bytes · ${fields.length} EXIF field${fields.length === 1 ? '' : 's'}`;
+        summary.textContent = `${file.name} · ${bytes.byteLength} bytes · ${fields.length} EXIF field${fields.length === 1 ? '' : 's'}`;
       }
       result.hidden = false;
       filterBox.value = '';
@@ -206,8 +491,23 @@ function inspectImage(file) {
   };
   image.onerror = () => {
     err.textContent = 'Image preview is not available for this file.';
+    URL.revokeObjectURL(url);
   };
   image.src = url;
+}
+
+function formatValue(value, fieldName) {
+  if (value instanceof Number) return value.toFixed(6).replace(/\.?0+$/, '') + ` (${value.numerator}/${value.denominator})`;
+  if (Array.isArray(value)) {
+    if (fieldName === 'MakerNote') return `Binary MakerNote (${value.length} bytes)`;
+    return value.join(', ');
+  }
+  if (typeof value === 'boolean') return String(value);
+  if (value == null) return '';
+  if (typeof value === 'object') {
+    try { return JSON.stringify(value); } catch (e) { return String(value); }
+  }
+  return String(value);
 }
 
 function renderFields() {
@@ -225,17 +525,20 @@ function renderFields() {
     view.appendChild(tr);
   }
   emptyState.hidden = entries.length > 0;
-  result.classList.add('result');
 }
 
+function inspectImagePaste(file) {
+  if (file) inspectImage(file);
+}
+
+const pick = $('pick');
 pick.addEventListener('change', () => { if (pick.files[0]) inspectImage(pick.files[0]); });
 drop.addEventListener('click', () => pick.click());
 drop.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick.click(); } });
-drop.addEventListener('dragover', e => { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; drop.classList.toggle('dragover'); });
-drop.addEventListener('dragleave', () => drop.classList.remove('dragover'));
-drop.addEventListener('drop', e => { e.preventDefault(); drop.classList.remove('dragover'); if (e.dataTransfer.files[0]) inspectImage(e.dataTransfer.files[0]); });
-window.addEventListener('paste', e => { if (e.clipboardData.files[0]) inspectImage(e.clipboardData.files[0]); });
+drop.addEventListener('dragover', e => { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; drop.classList.add('drag-over'); });
+drop.addEventListener('dragleave', () => drop.classList.remove('drag-over'));
+drop.addEventListener('drop', e => { e.preventDefault(); drop.classList.remove('drag-over'); if (e.dataTransfer.files[0]) inspectImage(e.dataTransfer.files[0]); });
+window.addEventListener('paste', e => { if (e.clipboardData.files[0]) inspectImagePaste(e.clipboardData.files[0]); });
 filterBox.addEventListener('input', renderFields);
 </script>
 </body>
-</html>
